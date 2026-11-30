@@ -327,6 +327,15 @@ export function OverviewTab({ data, prev, prevLabel, base, onTab }: {
             <Kpi label="AI diagnoses selected per case" value={perCase(h.patterns?.dxAiSelected, h.patterns?.dxScored)}
               note={`${fmt(h.patterns?.dxAiSelected ?? 0)} AI diagnoses${perCase(p?.patterns?.dxAiSelected, p?.patterns?.dxScored) !== '—' ? ` · was ${perCase(p?.patterns?.dxAiSelected, p?.patterns?.dxScored)}` : ''}`} />
           </div>
+          {/* Visits with no AI Dx list, and visits the doctor has not responded to yet (both left out of the rates above). */}
+          <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 border-t border-border px-5 py-3 text-[13px] text-muted-foreground">
+            <span>No AI list</span>
+            <b className="text-[15px] font-semibold tabular-nums text-foreground"><Drill spec={{ m: 'no_ai_list' }} label="No AI list">{fmt(h.visits - h.dxGenerated)}</Drill></b>
+            <span>visits</span>
+            <span className="ml-4">No doctor response</span>
+            <b className="text-[15px] font-semibold tabular-nums text-foreground"><Drill spec={{ m: 'no_response' }} label="No doctor response">{fmt(data.ai.noResponseExcluded ?? 0)}</Drill></b>
+            <span>visits · not counted</span>
+          </div>
           {/* #35 not in "+ Written by doctor": there an equivalent suggestion already counts as a pick (Top 5). */}
           {!written && <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 border-t border-border px-5 py-3 text-[13px] text-muted-foreground">
             <span>Equivalent listed, not picked</span>
