@@ -58,6 +58,7 @@ export async function exportDashboardExcel(data: DashboardData, meta: { programm
     ['Programme', meta.programme], ['Period', meta.period], ['Patients', meta.patients], ['Follow-up visits', meta.followUps ?? 'Follow-ups excluded'], ['AI diagnosis counted', meta.dxMatch ?? 'Clicked by doctor'],
     ['Exported', new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })],
     ['Follow-up visits not counted', ai.followUpVisitsExcluded],
+    ['Visits without a doctor response not counted', ai.noResponseExcluded ?? 0],
   ], 'Follow-up visits only record medicine adherence and how the patient feels, so AI suggestions on them are not considered.');
   const head = (h: AiHeadline): Cell[][] => [
     ['Visits', h.visits, null],

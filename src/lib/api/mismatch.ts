@@ -44,6 +44,10 @@ export interface QueueItem {
   uuid: string; visitId?: number; visitPseudoId: string | null; doctor: string | null; encounterAt?: string; gender?: string; age?: number; specialty?: string;
   complaint?: string; referral?: { specialist: string; urgent: boolean } | null; followUpInDays?: number | null; mismatchType: MismatchType; aiTop1: string | null; bestRank: number | null;
   pickedBy: 'clicked' | 'name' | null; followUpOnly: boolean;
+  /** false = the doctor has not written or clicked a diagnosis yet (shown only with the No doctor response toggle). */
+  doctorResponded?: boolean;
+  /** AI suggestions whose rank was lost to the gateway merge. */
+  rankLost?: number;
   doctorDx: string[]; highlights: Highlight[];
   ttx: { exact: number; modified: number; ignored: number; added: number } | null;
   review: {
@@ -63,6 +67,8 @@ export interface QueueQuery {
   dx?: string; med?: string; reviewer?: string; verdict?: string; followUp?: string; discussed?: string; images?: string;
   /** Q1: paediatric (age <= 17) | general. */
   population?: string;
+  /** 1 = show follow-up visits / visits without a doctor response (both hidden by default). */
+  fu?: string; nr?: string;
   flag?: string; model?: string; doctor?: string;
   /** #21: 'all' = every date; without from / to / range the server shows the last 45 days. */
   range?: string;
@@ -77,6 +83,8 @@ export interface QueuePage {
   total: number; page: number; limit: number; counts: Record<QueueTab, number>; populationCounts?: Record<'all' | 'paediatric' | 'general', number>;
   /** Visits flagged by the clinical-team checkbox in this tab, every other filter applied. */
   redFlagCount?: number;
+  /** Follow-up visits / visits without a doctor response in this tab, every other filter applied. */
+  followUpCount?: number; noResponseCount?: number;
   /** #21: the dates the server used for this view. */
   window?: QueueWindow;
   /** #20/#29 an open drill: how many units (visits, medicines, suggestions) its visits hold. */
@@ -115,6 +123,9 @@ export interface RankedDx { diagnosis: string; rank: number; likelihood?: string
 
 export interface VisitAnalysis {
   ddxAvailable: boolean; ddxRanked: RankedDx[]; ddxPickedBy: 'clicked' | 'name' | null; followUpOnly: boolean;
+  doctorResponded?: boolean;
+  /** AI suggestions whose rank was lost to the gateway merge (stored order, never scored). */
+  ddxUnranked?: { diagnosis: string; likelihood: string | null }[];
   ddxRejectReason: string | null; ttxRejectReason: string | null; ddxSelectedRanks: number[]; ddxBestRank: number | null; top1: boolean; top3: boolean; top5: boolean;
   ddxMismatch: boolean; doctorAddedDx: string[];
   /** D3: an unpicked AI suggestion equivalent to the doctor's own Dx (separate from strict top-k). */
@@ -285,6 +296,8 @@ export interface AiMetrics {
   rationaleClicks: number | null;
   /** Follow-up visits left out of every AI metric (nothing in the note for the AI to work from). */
   followUpVisitsExcluded: number;
+  /** Visits in the range the doctor has not written or clicked a diagnosis for: left out of every number. */
+  noResponseExcluded?: number;
   /** Every follow-up visit in the range, in both modes. */
   followUpVisits?: number;
   byDoctor: (DxAgg & { ttxGenerated: number; casesUnchanged: number; casesChanged: number })[];
@@ -354,7 +367,8 @@ export const mismatchAPI = {
   syncState: (id: string) => jsonApi.get<SyncState>(`${base}/${id}/sync`).then((r) => r.data),
   queue: (id: string, q: QueueQuery) => jsonApi.get<QueuePage>(`${base}/${id}/queue`, { params: clean(q) }).then((r) => r.data),
   facets: (id: string) => jsonApi.get<Facets>(`${base}/${id}/facets`).then((r) => r.data),
-  archive: (id: string) => jsonApi.get<ArchivePage>(`${base}/${id}/archive`).then((r) => r.data),
+  archive: (id: string, opts: { fu?: string; nr?: string } = {}) =>
+    jsonApi.get<ArchivePage>(`${base}/${id}/archive`, { params: { fu: opts.fu, nr: opts.nr } }).then((r) => r.data),
   notes: (id: string, person?: string) => jsonApi.get<MismatchNote[]>(`${base}/${id}/notes`, { params: person ? { person } : {} }).then((r) => r.data),
   addNote: (id: string, text: string, day?: string) => jsonApi.post<MismatchNote>(`${base}/${id}/notes`, { text, day }).then((r) => r.data),
   editNote: (id: string, noteId: string, text: string) => jsonApi.put<MismatchNote>(`${base}/${id}/notes/${noteId}`, { text }).then((r) => r.data),
