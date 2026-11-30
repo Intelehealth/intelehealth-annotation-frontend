@@ -14,7 +14,7 @@ import {
 } from '@/lib/api/mismatch';
 import { monthLabel, queueFromUrl, queueUrl, windowLabel } from '@/lib/queue-url';
 import { drillOf } from '@/lib/drill';
-import { dash, displayName } from '@/lib/format-display';
+import { ageLabel, dash, displayName } from '@/lib/format-display';
 import { Ladder, Pill } from './visit-layout';
 import { cn } from '@/lib/utils';
 import { fmtDate, fmtDay, HighlightChip, StatusBadge, TypeBadge } from './shared';
@@ -479,7 +479,7 @@ function Row({ v, workspaceId, view, select, archivedBefore }: {
       )}
       <td className="block whitespace-nowrap sm:table-cell sm:px-4 sm:py-3">
         <Link href={`/workspaces/${workspaceId}/mismatch/${v.uuid}?view=${encodeURIComponent(view)}`} className="font-medium text-blue-700 hover:underline">{fmtDate(v.encounterAt)}</Link>
-        <div className="text-xs text-muted-foreground">{[v.gender, v.age != null ? `${v.age}y` : null, v.specialty ? displayName(v.specialty) : null].filter(Boolean).join(' · ')}</div>
+        <div className="text-xs text-muted-foreground">{[v.gender, ageLabel(v.age, v.ageMonths, true), v.specialty ? displayName(v.specialty) : null].filter(Boolean).join(' · ')}</div>
         {v.doctor && <div className="text-xs text-muted-foreground">{doctorLabel(v.doctor)}</div>}
         {v.visitId != null && <div className="text-xs tabular-nums text-muted-foreground">Visit ID {v.visitId}</div>}
         {archived && day && <div className="mt-1"><Pill tone="n">Archived · {monthLabel(day.slice(0, 7))}</Pill></div>}

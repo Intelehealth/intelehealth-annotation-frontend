@@ -7,7 +7,7 @@
  */
 import { ReactNode, useState } from 'react';
 import { cn } from '@/lib/utils';
-import { adviceEnglish, displayName } from '@/lib/format-display';
+import { adviceEnglish, ageLabel, displayName } from '@/lib/format-display';
 import { bmiBand, bpBand, pulseBand, pulseRange, type VitalBand } from '@/lib/vital-bands';
 import { diffParts, likelihoodWidth, planGroups, type VerdictOption } from '@/lib/visit-v2-logic';
 import type { PlanItem, RankedDx } from '@/lib/api/mismatch';
@@ -80,7 +80,7 @@ function bpSegments(b: VitalBand): number[] {
 }
 
 /** V11: vitals as ranges. Colour + word for pulse, BP and BMI only; SpO2 / temperature / RR are plain values. */
-export function VitalsCard({ vit, age }: { vit: Record<string, number | string | null | undefined>; age: number | null }) {
+export function VitalsCard({ vit, age, ageMonths = null }: { vit: Record<string, number | string | null | undefined>; age: number | null; ageMonths?: number | null }) {
   const num = (x: unknown) => (x === null || x === undefined || x === '' ? NaN : Number(x));
   const sbp = num(vit.sbp), dbp = num(vit.dbp), pulse = num(vit.pulse), bmi = num(vit.bmi);
   type Row = { key: string; label: ReactNode; value: ReactNode; band?: VitalBand; bar: ReactNode };
@@ -114,7 +114,7 @@ export function VitalsCard({ vit, age }: { vit: Record<string, number | string |
   if (!rows.length && !shownPlain.length) return null;
   return (
     <section className={cn('rounded-lg border bg-white p-5', T.line)} aria-label="Vitals">
-      <SecH title="Vitals" sub={age == null ? undefined : age < 20 ? `Child ranges, age ${age}` : `Adult ranges, age ${age}`} />
+      <SecH title="Vitals" sub={age == null ? undefined : `${age < 20 ? 'Child' : 'Adult'} ranges, age ${ageLabel(age, ageMonths)}`} />
       {flagged.length > 0 && (
         <p className={cn('mb-3 rounded-md border border-[#e9c46a] px-3 py-2 text-sm', T.attn, T.attnInk)}>
           <b className="font-[650]">{flagged.length} outside the range:</b> {flagged.map((r) => `${r.key} ${r.key === 'BMI' ? bmi.toFixed(1) : r.key === 'BP' ? `${sbp}/${dbp}` : pulse}, ${word(r.band).toLowerCase()}`).join(' · ')}

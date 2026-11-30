@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react';
 import { Check } from 'lucide-react';
 import { fmtDate, Shell, StatusBadge, TypeBadge } from '@/components/mismatch/shared';
 import { VisitImages } from '@/components/mismatch/visit-images';
-import { displayName } from '@/lib/format-display';
+import { ageLabel, displayName } from '@/lib/format-display';
 import { missingForDone, NO_REASON_VERDICTS, offeredSections } from '@/lib/review-rules';
 import { dxQuestion, dxSentence, INSUFFICIENT, txQuestion, txSentence } from '@/lib/visit-v2-logic';
 import { Bold, Chips, KeysHelp, MatchTable, SecH, Summary, TreatmentDiff, VerdictGroup, VitalsCard } from '@/components/mismatch/visit-v2';
@@ -190,7 +190,7 @@ export default function MismatchVisitPage() {
         <section aria-label="Patient" data-pane="patient" className={cn('min-h-0 space-y-4 lg:overflow-y-auto lg:pr-1', paneTab !== 'patient' && 'hidden lg:block')}>
           <header>
             <h1 className="text-xl font-[650] tracking-tight text-[#111418]">
-              {[v.demographics?.gender === 'F' ? 'Female' : v.demographics?.gender === 'M' ? 'Male' : v.demographics?.gender, v.demographics?.age != null ? `${v.demographics.age}` : null].filter(Boolean).join(', ')}
+              {[v.demographics?.gender === 'F' ? 'Female' : v.demographics?.gender === 'M' ? 'Male' : v.demographics?.gender, ageLabel(v.demographics?.age, v.demographics?.ageMonths)].filter(Boolean).join(', ')}
               {complaints.length > 0 && <span> · {complaints.join(' · ')}</span>}
             </h1>
             <p className="mt-1 text-[13px] text-[#59616c]">
@@ -203,7 +203,7 @@ export default function MismatchVisitPage() {
             <VisitTiming v={v} />
           </header>
 
-          <VitalsCard vit={v.vitals ?? {}} age={v.demographics?.age ?? null} />
+          <VitalsCard vit={v.vitals ?? {}} age={v.demographics?.age ?? null} ageMonths={v.demographics?.ageMonths ?? null} />
 
           {v.images.length > 0 && (
             <Card title="Images" meta={`${v.images.length} from OpenMRS`}>

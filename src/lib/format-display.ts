@@ -67,3 +67,21 @@ export function referralText(s: unknown): string {
   const p = referralParts(s);
   return [p.specialist, p.facility, p.urgency, p.reason].filter(Boolean).join(' · ') || '—';
 }
+
+/**
+ * #42 Patient age for display. The API sends whole years only (and as of today, not at the visit),
+ * so an infant reads "0". Shows "Under 1 year" then; with months (when the API sends them)
+ * "4 months" / "2 y 3 m". `short` = the queue row's compact form ("<1y", "2y 3m", "34y").
+ */
+export function ageLabel(years: number | null | undefined, months?: number | null, short = false): string | null {
+  if (years == null && months == null) return null;
+  const total = months != null ? Math.max(0, Math.floor(months)) : null;
+  const y = total != null ? Math.floor(total / 12) : Math.max(0, Math.floor(Number(years)));
+  const m = total != null ? total % 12 : null;
+  if (short) {
+    if (y === 0) return m != null ? `${m}m` : '<1y';
+    return m ? `${y}y ${m}m` : `${y}y`;
+  }
+  if (y === 0) return m != null ? `${m} month${m === 1 ? '' : 's'}` : 'Under 1 year';
+  return m ? `${y} y ${m} m` : `${y}`;
+}
