@@ -1,4 +1,4 @@
-import type { DashboardData, TatRow } from '@/lib/api/mismatch';
+import type { DashboardData } from '@/lib/api/mismatch';
 import { doctorLabel, PLAN_TYPE_LABEL } from '@/lib/api/mismatch';
 
 /**
@@ -17,15 +17,12 @@ const frac = (n: number, d: number): number | null => (d ? n / d : null);
 /** D6: one row per consulting doctor (pseudo id), as on the Doctors tab. */
 export function doctorTable(data: DashboardData): { cols: XCol[]; rows: XCell[][] } {
   const misBy = new Map((data.doctors ?? []).map((d) => [d.doctor, d]));
-  const tatBy = (doc: string, kind: 'new' | 'follow_up') => data.tat?.byDoctorKind?.find((r) => r.doctor === doc && r.kind === kind);
-  const tat = (r?: TatRow): XCell[] => (r && r.consultMedian !== null && r.visits >= MIN_N ? [r.consultMedian, r.consultP90] : [null, null]);
   const cols: XCol[] = [
     { header: 'Doctor', width: 16 }, { header: 'Scored' }, { header: 'Top 5 %', pct: true }, { header: 'Top 3 %', pct: true }, { header: 'Top 1 %', pct: true },
     { header: 'TTx cases' }, { header: 'Unchanged %', pct: true }, { header: 'Changed %', pct: true }, { header: 'Not used %', pct: true }, { header: 'Added meds %', pct: true },
     { header: 'Mismatches' }, { header: 'Reviewed' },
-    { header: 'In note · new, median (min)' }, { header: 'In note · new, p90 (min)' },
-    { header: 'In note · follow-up, median (min)' }, { header: 'In note · follow-up, p90 (min)' },
   ];
+  // #35 the in-the-note times per doctor are on the Turnaround time sheet (By doctor: new vs follow-up).
   const rows = data.ai.byDoctor.map((r): XCell[] => {
     const x = misBy.get(r.name);
     return [
@@ -34,7 +31,6 @@ export function doctorTable(data: DashboardData): { cols: XCol[]; rows: XCell[][
       // #36 same base as Unchanged / Changed: the row's TTx cases
       r.casesNotPicked !== undefined ? rate(r.casesNotPicked, r.ttxGenerated) : null, r.casesAdded !== undefined ? rate(r.casesAdded, r.ttxGenerated) : null,
       x ? x.mismatches : null, x ? x.annotated : null,
-      ...tat(tatBy(r.name, 'new')), ...tat(tatBy(r.name, 'follow_up')),
     ];
   });
   return { cols, rows };
@@ -46,7 +42,8 @@ export function planTable(data: DashboardData): { cols: XCol[]; rows: XCell[][] 
     { header: 'Type', width: 14 }, { header: 'AI suggested %', pct: true, width: 22 }, { header: 'Kept %', pct: true }, { header: 'Changed %', pct: true },
     { header: 'Not used %', pct: true }, { header: 'Doctor added %', pct: true }, { header: 'Doctor entered' }, { header: 'Doctor entered %', pct: true },
   ];
-  const rows = (data.plan ?? []).map((p): XCell[] => [
+  // #35 only the types the AI suggests (medicines today); doctor-entered tests etc. are on their own sheet.
+  const rows = (data.plan ?? []).filter((p) => p.aiAvailable).map((p): XCell[] => [
     PLAN_TYPE_LABEL[p.type] ?? p.type,
     ...(p.aiAvailable
       ? [frac(p.generated, p.visits), frac(p.casesUnchanged, p.generated), frac(p.casesChanged, p.generated), frac(p.casesNotPicked, p.generated), frac(p.casesAdded, p.generated)]
