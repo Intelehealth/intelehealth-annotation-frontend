@@ -41,7 +41,7 @@ export const tabFromUrl = (search: string): QueueTab | null => {
 
 /**
  * `?…` for the current view: other params kept (e.g. ?finished=1), queue keys replaced. Defaults are left
- * out (sort "AI missed first", tab "To annotate"), so an untouched queue keeps a clean URL.
+ * out (sort "Newest first", tab "To annotate"), so an untouched queue keeps a clean URL.
  */
 export function queueUrl(search: string, q: QueueQuery, tab: QueueTab): string {
   const p = new URLSearchParams(search);
@@ -51,7 +51,7 @@ export function queueUrl(search: string, q: QueueQuery, tab: QueueTab): string {
     if (k === 'tab') continue;
     const v = (q as Record<string, unknown>)[k];
     if (v === undefined || v === null || v === '') continue;
-    if (k === 'sort' && v === 'missed') continue;
+    if (k === 'sort' && v === 'newest') continue;
     p.set(k, String(v));
   }
   const s = p.toString();

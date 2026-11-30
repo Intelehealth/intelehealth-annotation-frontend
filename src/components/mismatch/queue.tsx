@@ -59,7 +59,8 @@ const VERDICTS: Opt[] = [
   ...TTX_VERDICTS.filter((t) => !DDX_VERDICTS.some((d) => d.value === t.value)).map((v) => ({ value: v.value, label: v.label })),
 ];
 const DISCUSSED: Opt[] = [{ value: '', label: 'Any' }, { value: '1', label: 'Yes' }, { value: '0', label: 'No' }];
-const SORTS: Opt[] = [{ value: 'missed', label: 'AI missed first' }, { value: 'newest', label: 'Newest first' }, { value: 'oldest', label: 'Oldest first' }];
+// #52 newest first by default: the visit closest to now on top.
+const SORTS: Opt[] = [{ value: 'newest', label: 'Newest first' }, { value: 'missed', label: 'AI missed first' }, { value: 'oldest', label: 'Oldest first' }];
 const SORT_LABEL: Record<string, string> = { missed: 'AI missed first, then newest', newest: 'Newest first', oldest: 'Oldest first' };
 const POPS: { value: '' | 'paediatric' | 'general'; label: string; key: 'all' | 'paediatric' | 'general' }[] = [
   { value: '', label: 'All', key: 'all' }, { value: 'paediatric', label: 'Paediatric', key: 'paediatric' }, { value: 'general', label: 'General', key: 'general' },
@@ -78,7 +79,7 @@ export const FOLLOW_UPS_LABEL = 'Follow-ups';
 export const NO_RESPONSE_LABEL = 'No doctor response';
 
 const field = 'h-9 w-full rounded-md border bg-background px-2 text-sm';
-const DEFAULT: QueueQuery = { sort: 'missed', page: 1, limit: 25 };
+const DEFAULT: QueueQuery = { sort: 'newest', page: 1, limit: 25 };
 // Keys that count as user filters (shown as chips, cleared by "Clear all").
 const FILTER_KEYS: (keyof QueueQuery)[] = ['mismatch', 'ddx', 'ttx', 'flag', 'model', 'doctor', 'status', 'from', 'to', 'range', 'specialty', 'gender', 'age', 'dx', 'med', 'reviewer', 'verdict', 'followUp', 'discussed', 'images', 'fu', 'nr', 'q'];
 const reasonLabel = (r: string) => r.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase());
@@ -379,7 +380,7 @@ export function MismatchQueue({ workspaceId, tab, refreshKey, onCounts, canAnnot
             {tab === 'todo' && <Labeled label="Review status"><Select opts={STATUS} value={q.status} onChange={(v) => set({ status: v })} /></Labeled>}
             {tab !== 'todo' && <Labeled label="Reviewer verdict"><Select opts={VERDICTS} value={q.verdict} onChange={(v) => set({ verdict: v })} /></Labeled>}
             {tab !== 'todo' && <Labeled label="Discussed with clinical team"><Select opts={DISCUSSED} value={q.discussed} onChange={(v) => set({ discussed: v })} /></Labeled>}
-            <Labeled label="Sort"><Select opts={SORTS} value={q.sort} onChange={(v) => set({ sort: v || 'missed' })} /></Labeled>
+            <Labeled label="Sort"><Select opts={SORTS} value={q.sort} onChange={(v) => set({ sort: v || 'newest' })} /></Labeled>
             <div className="flex items-end gap-4 pb-2 text-sm">
               <label className="flex items-center gap-2"><input type="checkbox" checked={q.followUp === '1'} onChange={(e) => set({ followUp: e.target.checked ? '1' : undefined })} /> {RED_FLAG_LABEL}</label>
               <label className="flex items-center gap-2"><input type="checkbox" checked={q.images === '1'} onChange={(e) => set({ images: e.target.checked ? '1' : undefined })} /> Has images</label>
@@ -407,7 +408,7 @@ export function MismatchQueue({ workspaceId, tab, refreshKey, onCounts, canAnnot
       <div className="rounded-lg border bg-card">
         <div className="flex items-center justify-between border-b px-4 py-2.5 text-xs text-muted-foreground">
           <span className="tabular-nums">{data ? `${data.total.toLocaleString()} visit${data.total === 1 ? '' : 's'}` : 'Loading…'}{data?.window && !drill && <span className="ml-1.5">· {windowLabel(data.window, !!q.q)}</span>}</span>
-          <span>{SORT_LABEL[q.sort ?? 'missed'] ?? 'AI missed first, then newest'}</span>
+          <span>{SORT_LABEL[q.sort ?? 'newest'] ?? 'Newest first'}</span>
         </div>
         {error && <p className="px-4 py-3 text-sm text-destructive">{error}</p>}
         {!data ? (

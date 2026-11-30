@@ -12,7 +12,9 @@ describe('queue view in the URL (#20 / #21)', () => {
     expect(queueFromUrl('?population=kids&tab=x')).toBeNull();
   });
   it('writes the view back, keeping other params and leaving defaults out', () => {
-    expect(queueUrl('', { sort: 'missed', page: 3, limit: 25 }, 'todo')).toBe('');
+    expect(queueUrl('', { sort: 'newest', page: 3, limit: 25 }, 'todo')).toBe('');
+    // #52 "AI missed first" is no longer the default, so it is kept in the URL.
+    expect(queueUrl('', { sort: 'missed' }, 'todo')).toBe('?sort=missed');
     expect(queueUrl('?finished=1&dx=old', { range: 'all', followUp: '1', sort: 'oldest' }, 'all')).toBe('?finished=1&tab=all&range=all&followUp=1&sort=oldest');
     expect(queueUrl('?redFlag=1', {}, 'todo')).toBe('');
   });

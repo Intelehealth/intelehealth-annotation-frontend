@@ -417,7 +417,7 @@ function VisitTiming({ v }: { v: VisitDetail }) {
   const note = istMs(v.doctorTimestamps?.doctorStartedVisitNoteAt);
   const shared = istMs(v.doctorTimestamps?.prescriptionSharedAt);
   if (isNaN(note) && isNaN(shared)) return null;
-  const t = (x: number) => new Date(x).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit' });
+  const t = (x: number) => new Date(x).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
   const parts = [
     !isNaN(start) && `visit started ${t(start)}`,
     !isNaN(note) && `doctor opened the note ${t(note)}${dur(start, note) ? ` (after ${dur(start, note)})` : ''}`,

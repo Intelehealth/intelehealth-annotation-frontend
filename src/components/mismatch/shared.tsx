@@ -134,8 +134,9 @@ export function SyncBar({ state, onSync, newCount, clientError }: { state: SyncS
   );
 }
 
+/** IST date + 24-hour time (e.g. "30 Nov, 13:57"; #52: no am/pm). */
 export const fmtDate = (iso?: string) =>
-  iso ? new Date(iso).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Kolkata' }) : '—';
+  iso ? new Date(iso).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'Asia/Kolkata' }) : '—';
 
 /** Date only, IST (e.g. "08 Nov"). */
 export const fmtDay = (iso?: string) =>

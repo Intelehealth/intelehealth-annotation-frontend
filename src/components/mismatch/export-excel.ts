@@ -71,7 +71,7 @@ export async function exportDashboardExcel(data: DashboardData, meta: { programm
   const ov = sheet('Overview');
   block(ov, 'AI Use Dashboard', [{ header: 'Field', width: 34 }, { header: 'Value', width: 40 }], [
     ['Programme', meta.programme], ['Period', meta.period], ['Patients', meta.patients], ['Follow-up visits', meta.followUps ?? 'Follow-ups excluded'], ['AI diagnosis counted', meta.dxMatch ?? 'Clicked by doctor'],
-    ['Exported', new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })],
+    ['Exported', new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', hourCycle: 'h23' })],
     ['Follow-up visits not counted', ai.followUpVisitsExcluded],
     ['Visits without a doctor response not counted', ai.noResponseExcluded ?? 0],
   ], 'Follow-up visits only record medicine adherence and how the patient feels, so AI suggestions on them are not considered.');
