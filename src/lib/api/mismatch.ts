@@ -78,7 +78,7 @@ export interface QueueQuery {
   dfrom?: string; dto?: string; dpopn?: string; dfu?: string; dmatch?: string; dl?: string; du?: string;
 }
 
-export interface QueueWindow { from: string | null; to: string | null; recent: boolean; days: number; recentFrom: string }
+export interface QueueWindow { from: string | null; to: string | null; recent: boolean; days: number; recentFrom: string; /** #54 latest IST date before today with visits */ lastWorkingDay?: string | null }
 export interface QueuePage {
   total: number; page: number; limit: number; counts: Record<QueueTab, number>; populationCounts?: Record<'all' | 'paediatric' | 'general', number>;
   /** Visits flagged by the clinical-team checkbox in this tab, every other filter applied. */
