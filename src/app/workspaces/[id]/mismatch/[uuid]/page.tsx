@@ -126,7 +126,10 @@ export default function MismatchVisitPage() {
   const a = v.analysis;
   const top5 = a.ddxRanked ?? [];
   const inTop5 = new Set(top5.map((d) => d.diagnosis.toLowerCase()));
-  const otherAi = (v.ddx?.diagnoses ?? []).filter((d) => d.aiAssisted === 'I' && !inTop5.has(String(d.diagnosis).toLowerCase()));
+  // AI suggestions whose rank was lost to the gateway merge are listed on their own line, never scored.
+  const rankLost = (a.ddxUnranked ?? []).map((d) => d.diagnosis);
+  const lostSet = new Set(rankLost.map((x) => x.toLowerCase()));
+  const otherAi = (v.ddx?.diagnoses ?? []).filter((d) => d.aiAssisted === 'I' && !inTop5.has(String(d.diagnosis).toLowerCase()) && !lostSet.has(String(d.diagnosis).toLowerCase()));
   const dxRationale = (name: string) => (v.ddx?.diagnoses ?? []).find((x) => String(x.diagnosis).toLowerCase() === name.toLowerCase())?.rationale;
   // L1: the note is shown in English only (Marathi free-text values typed inside it stay as written).
   const note = v.notes;
@@ -256,6 +259,7 @@ export default function MismatchVisitPage() {
                   <MatchTable ranked={ranked} matchOf={matchOf} doctorOnly={doctorOnly} why={(n) => <Why r={dxRationale(n)} />}
                     equivalent={eq ? { aiRank: eq.aiRank, rule: RULE_LABEL[eq.rule] ?? eq.rule, doctor: { name: displayName(eq.doctorName), sub: 'typed by the doctor' } } : null} />
                 ) : <p className="text-sm text-[#59616c]">No diagnosis recorded</p>}
+                {rankLost.length > 0 && <p className="mt-2 text-[13px] text-[#3d4450]"><b className="font-semibold text-[#111418]">AI, rank lost:</b> {rankLost.map((d) => displayName(d)).join(', ')}</p>}
                 {otherAi.length > 0 && <p className="mt-2 text-xs text-[#59616c]">Also listed by the AI: {otherAi.map((d) => displayName(d.diagnosis)).join(', ')}</p>}
                 {(v.ddx?.conclusion || (v.ddx?.furtherQuestions?.length ?? 0) > 0) && (
                   <details className="mt-3 text-sm">

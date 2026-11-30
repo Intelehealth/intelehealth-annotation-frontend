@@ -74,11 +74,13 @@ const DATE_PRESETS = [
 // #21: with no dates the server shows the last 45 days; "All dates" lifts that.
 const RECENT_LABEL = 'Last 45 days';
 export const RED_FLAG_LABEL = 'Flagged by clinical team';
+export const FOLLOW_UPS_LABEL = 'Follow-ups';
+export const NO_RESPONSE_LABEL = 'No doctor response';
 
 const field = 'h-9 w-full rounded-md border bg-background px-2 text-sm';
 const DEFAULT: QueueQuery = { sort: 'missed', page: 1, limit: 25 };
 // Keys that count as user filters (shown as chips, cleared by "Clear all").
-const FILTER_KEYS: (keyof QueueQuery)[] = ['mismatch', 'ddx', 'ttx', 'flag', 'model', 'doctor', 'status', 'from', 'to', 'range', 'specialty', 'gender', 'age', 'dx', 'med', 'reviewer', 'verdict', 'followUp', 'discussed', 'images', 'q'];
+const FILTER_KEYS: (keyof QueueQuery)[] = ['mismatch', 'ddx', 'ttx', 'flag', 'model', 'doctor', 'status', 'from', 'to', 'range', 'specialty', 'gender', 'age', 'dx', 'med', 'reviewer', 'verdict', 'followUp', 'discussed', 'images', 'fu', 'nr', 'q'];
 const reasonLabel = (r: string) => r.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase());
 
 export function MismatchQueue({ workspaceId, tab, refreshKey, onCounts, canAnnotate = false }: {
@@ -127,7 +129,7 @@ export function MismatchQueue({ workspaceId, tab, refreshKey, onCounts, canAnnot
   // #21 month picker (loaded once per workspace).
   const [archive, setArchive] = useState<ArchivePage | null>(null);
   const [monthsOpen, setMonthsOpen] = useState(false);
-  useEffect(() => { mismatchAPI.archive(workspaceId).then(setArchive).catch(() => undefined); }, [workspaceId, refreshKey]);
+  useEffect(() => { mismatchAPI.archive(workspaceId, { fu: q.fu, nr: q.nr }).then(setArchive).catch(() => undefined); }, [workspaceId, refreshKey, q.fu, q.nr]);
 
   useEffect(() => {
     if (!ready) return;
@@ -192,6 +194,8 @@ export function MismatchQueue({ workspaceId, tab, refreshKey, onCounts, canAnnot
         : k === 'reviewer' ? `Annotated by: ${facets?.reviewers.find((r) => r._id === v)?.name ?? '…'}`
         : k === 'verdict' ? `Verdict: ${label(VERDICTS, String(v))}`
         : k === 'followUp' ? RED_FLAG_LABEL
+        : k === 'fu' ? FOLLOW_UPS_LABEL
+        : k === 'nr' ? NO_RESPONSE_LABEL
         : k === 'range' ? 'All dates'
         : k === 'discussed' ? `Discussed with clinical team: ${label(DISCUSSED, String(v))}`
         : k === 'images' ? 'Has images'
@@ -316,6 +320,17 @@ export function MismatchQueue({ workspaceId, tab, refreshKey, onCounts, canAnnot
             <Flag className="h-3.5 w-3.5" />{RED_FLAG_LABEL}
             {data?.redFlagCount !== undefined && <span className={cn('rounded-full px-1.5 tabular-nums', flagOn ? 'bg-white/20' : 'bg-rose-100')}>{data.redFlagCount.toLocaleString()}</span>}
           </button>
+          {/* Hidden by default: follow-up visits, and visits the doctor has not written or clicked a diagnosis for yet. */}
+          {([['fu', FOLLOW_UPS_LABEL, data?.followUpCount], ['nr', NO_RESPONSE_LABEL, data?.noResponseCount]] as const).map(([k, l, n]) => {
+            const on = q[k] === '1';
+            return (
+              <button key={k} onClick={() => set({ [k]: on ? undefined : '1' })} aria-pressed={on}
+                className={cn('inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium', on ? 'border-slate-700 bg-slate-700 text-white' : 'border-slate-300 text-slate-700 hover:bg-slate-50')}>
+                {l}
+                {n !== undefined && <span className={cn('rounded-full px-1.5 tabular-nums', on ? 'bg-white/20' : 'bg-slate-100')}>{n.toLocaleString()}</span>}
+              </button>
+            );
+          })}
           <form className="relative ml-auto min-w-[220px] flex-1 sm:max-w-xs" onSubmit={(e) => { e.preventDefault(); set({ q: search.trim() || undefined }); }}>
             <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
             <Input className="h-9 pl-8" placeholder="Visit ID, UUID, patient / doctor / health worker ID, or any text" value={search} onChange={(e) => setSearch(e.target.value)} />
@@ -482,6 +497,8 @@ function Row({ v, workspaceId, view, select, archivedBefore }: {
       <td className="block pt-1 sm:table-cell sm:max-w-[320px] sm:px-4 sm:py-3">
         <div className="flex flex-wrap gap-1">
           {v.referral && <Pill tone={v.referral.urgent ? 'neg' : 'n'}>{v.referral.urgent ? 'Urgent referral' : 'Referred'}: {displayName(v.referral.specialist)}</Pill>}
+          {v.doctorResponded === false && <Pill tone="warn">{NO_RESPONSE_LABEL}</Pill>}
+          {v.followUpOnly && <Pill tone="warn">Follow-up visit</Pill>}
           {v.followUpInDays != null && v.followUpInDays >= 0 && v.followUpInDays <= 3 && <Pill tone="warn">Follow-up {v.followUpInDays === 0 ? 'today' : `in ${v.followUpInDays} day${v.followUpInDays === 1 ? '' : 's'}`}</Pill>}
           {/* Up to 3 on desktop, 2 on a phone, then a +N count. */}
           {v.highlights.slice(0, 3).map((h, i) => <span key={i} className={i >= 2 ? 'hidden sm:contents' : 'contents'}><HighlightChip h={h} /></span>)}

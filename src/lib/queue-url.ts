@@ -8,7 +8,7 @@ import { DRILL_KEYS } from '@/lib/drill';
 /** Query keys that belong to the queue view (everything else in the URL is left alone). */
 export const QUEUE_KEYS = [
   'tab', 'mismatch', 'ddx', 'ttx', 'status', 'from', 'to', 'range', 'specialty', 'gender', 'age', 'dx', 'med',
-  'reviewer', 'verdict', 'followUp', 'discussed', 'images', 'population', 'flag', 'model', 'doctor', 'q', 'sort',
+  'reviewer', 'verdict', 'followUp', 'discussed', 'images', 'population', 'flag', 'model', 'doctor', 'q', 'sort', 'fu', 'nr',
   // #20/#29 a drill-down from an AI Dashboard number (src/lib/drill.ts)
   ...DRILL_KEYS,
 ] as const;
