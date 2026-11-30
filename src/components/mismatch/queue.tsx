@@ -14,6 +14,8 @@ import {
 } from '@/lib/api/mismatch';
 import { monthLabel, queueFromUrl, queueUrl, windowLabel } from '@/lib/queue-url';
 import { drillOf } from '@/lib/drill';
+import { choiceOf, dateMemoryKey, datesOf, defaultDates } from '@/lib/date-memory';
+import { useAuth } from '@/contexts/AuthContext';
 import { ageLabel, dash, displayName } from '@/lib/format-display';
 import { Ladder, Pill } from './visit-layout';
 import { cn } from '@/lib/utils';
@@ -80,8 +82,10 @@ const datePresets = (lastWorkingDay?: string | null): DatePreset[] => [
   { key: '30', label: 'Last 30 days', from: istDay(29) },
   { key: 'month', label: 'This month', from: `${istDay(0).slice(0, 8)}01` },
 ];
-/** #54 Default dates: Last 30 days (the "Last 45 days" chip is gone); Months / All dates stay for custom ranges. */
-const defaultDates = (): QueueQuery => ({ from: istDay(29) });
+// #54 Default dates: Today for everyone; the last choice is remembered per login and tab (src/lib/date-memory.ts).
+/** The chip that is on: the dates match it exactly (Today wins over This week / This month on the same day). */
+const matchPreset = (presets: DatePreset[], q: QueueQuery) =>
+  presets.find((p) => q.from === p.from && (q.to ?? undefined) === (p.to ?? undefined) && !q.range)?.key;
 export const RED_FLAG_LABEL = 'Flagged by clinical team';
 export const FOLLOW_UPS_LABEL = 'Follow-ups';
 export const NO_RESPONSE_LABEL = 'No doctor response';
@@ -98,6 +102,8 @@ export function MismatchQueue({ workspaceId, tab, refreshKey, onCounts, canAnnot
   canAnnotate?: boolean;
 }) {
   const storeKey = `mismatch-filters-${workspaceId}`;
+  const { user } = useAuth();
+  const datesKey = dateMemoryKey(user?._id);
   const router = useRouter();
   const [q, setQ] = useState<QueueQuery>(DEFAULT);
   const [ready, setReady] = useState(false);
@@ -107,6 +113,7 @@ export function MismatchQueue({ workspaceId, tab, refreshKey, onCounts, canAnnot
   const [med, setMed] = useState(q.med ?? '');
   const [facets, setFacets] = useState<Facets | null>(null);
   const [data, setData] = useState<QueuePage | null>(null);
+  const lastWorkingDay = data?.window?.lastWorkingDay ?? null;
   const [error, setError] = useState<string | null>(null);
   // Annotated tab: rows ticked for "Discussed with clinical team" (current page only).
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -122,20 +129,34 @@ export function MismatchQueue({ workspaceId, tab, refreshKey, onCounts, canAnnot
       // #20/#21: filters live in the URL so a view can be shared and linked; URL > this tab's saved filters > default.
       const fromUrl = queueFromUrl(window.location.search);
       const saved = fromUrl ?? (JSON.parse(sessionStorage.getItem(storeKey) ?? '{}') as QueueQuery);
-      const hasDates = !!(saved.from || saved.to || saved.range);
-      setQ({ ...DEFAULT, ...(hasDates ? {} : defaultDates()), ...saved, page: 1 });
+      // #54 Dates: the URL's > this login's last choice in this tab (any workspace) > Today.
+      const urlDates = !!(fromUrl && (fromUrl.from || fromUrl.to || fromUrl.range || fromUrl.dm));
+      const rest: QueueQuery = { ...saved };
+      delete rest.from; delete rest.to; delete rest.range;
+      const dates = urlDates ? { from: saved.from, to: saved.to, range: saved.range } : datesOf(JSON.parse(sessionStorage.getItem(datesKey) ?? 'null')) ?? defaultDates();
+      setQ({ ...DEFAULT, ...rest, ...dates, page: 1 });
       setSearch(saved.q ?? ''); setDx(saved.dx ?? ''); setMed(saved.med ?? '');
     } catch { /* storage unavailable */ }
     setReady(true);
-  }, [storeKey]);
+  }, [storeKey, datesKey]);
   useEffect(() => { setQ((p) => ({ ...p, page: 1 })); }, [tab]);
   useEffect(() => {
     if (!ready) return;
     // A drill is never saved: it opens only from its dashboard link.
-    try { const { page: _p, ...keep } = q; if (!drillOf(keep as Record<string, unknown>)) sessionStorage.setItem(storeKey, JSON.stringify(keep)); } catch { /* storage unavailable */ }
+    try {
+      const { page: _p, ...keep } = q;
+      if (!drillOf(keep as Record<string, unknown>)) {
+        sessionStorage.setItem(storeKey, JSON.stringify(keep));
+        // #54 the date choice is shared by every workspace in this tab, for this login.
+        if (!keep.q) {
+          const chip = matchPreset(datePresets(lastWorkingDay), q);
+          sessionStorage.setItem(datesKey, JSON.stringify(choiceOf({ from: q.from, to: q.to, range: q.range }, chip)));
+        }
+      }
+    } catch { /* storage unavailable */ }
     const next = queueUrl(window.location.search, q, tab);
     if (next !== window.location.search) router.replace(`${window.location.pathname}${next}`, { scroll: false });
-  }, [q, tab, storeKey, ready, router]);
+  }, [q, tab, storeKey, datesKey, lastWorkingDay, ready, router]);
   // #21 month picker (loaded once per workspace).
   const [archive, setArchive] = useState<ArchivePage | null>(null);
   const [monthsOpen, setMonthsOpen] = useState(false);
@@ -218,9 +239,8 @@ export function MismatchQueue({ workspaceId, tab, refreshKey, onCounts, canAnnot
     }
     return out;
   }, [q, facets]);
-  const presets = datePresets(data?.window?.lastWorkingDay);
-  // A preset is on when the dates match it exactly; Today wins over This week / This month on the same from.
-  const datePreset = presets.find((p) => q.from === p.from && (q.to ?? undefined) === (p.to ?? undefined) && !q.range)?.key;
+  const presets = datePresets(lastWorkingDay);
+  const datePreset = matchPreset(presets, q);
   const allOn = !q.from && !q.to && q.range === 'all';
   const monthOn = archive?.months.find((m) => q.from === m.from && q.to === m.to);
   const years = useMemo(() => {
