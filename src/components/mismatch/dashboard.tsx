@@ -19,6 +19,7 @@ import { CasePatternsSection } from './case-patterns';
 import { earlierRanges, presetRange } from '@/lib/period-range';
 import { MIN_DOCTOR_N } from '@/lib/dashboard-tables';
 import { adviceEnglish, displayName } from '@/lib/format-display';
+import { CHANGE_LABEL } from '@/lib/dashboard-labels';
 import { rate, TableSearch, useRowFilter } from './shared';
 import { Drill, DrillProvider } from './drill-link';
 import { useWrittenView, WrittenViewProvider } from './dx-view';
@@ -62,10 +63,6 @@ const TABS = [
 ] as const;
 type TabKey = (typeof TABS)[number]['key'];
 
-const CHANGE_LABEL: Record<ChangeType, string> = {
-  dose: 'Dose', frequency: 'Frequency', duration: 'Duration', instructions: 'Instructions',
-  not_in_prescription: 'Not found in prescription', no_visible_difference: 'No visible difference',
-};
 
 const fmt = (n: number) => n.toLocaleString();
 /** Base population of the AI metrics, named on every count (ticket D4). */

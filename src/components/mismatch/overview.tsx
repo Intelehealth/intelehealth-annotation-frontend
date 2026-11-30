@@ -15,6 +15,7 @@ import { ReactNode, useCallback, useMemo, useRef, useState } from 'react';
 import { ArrowRight, Flag } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { displayName } from '@/lib/format-display';
+import { LABEL } from '@/lib/dashboard-labels';
 import { trendWeekly } from '@/lib/trend-grain';
 import { MIN_DOCTOR_N } from '@/lib/dashboard-tables';
 import { doctorLabel, type AiHeadline, type DashboardData, type DxAgg } from '@/lib/api/mismatch';
@@ -317,12 +318,12 @@ export function OverviewTab({ data, prev, prevLabel, base, onTab }: {
           {/* #17: both strips follow one order: what the AI generated -> what the doctor took from it ->
               changed / not used -> what the doctor added -> AI items per case. */}
           <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6">
-            <Kpi label="AI generated a Dx list" n={h.dxGenerated} of={h.visits} prev={P((x) => x.dxGenerated, (x) => x.visits)} better="up" href={dh({ m: 'dx_generated' }, "AI generated a Dx list")} />
+            <Kpi label={LABEL.dxGenerated} n={h.dxGenerated} of={h.visits} prev={P((x) => x.dxGenerated, (x) => x.visits)} better="up" href={dh({ m: 'dx_generated' }, LABEL.dxGenerated)} />
             {/* P7: widest net first, 5 -> 3 -> 1 */}
-            <Kpi lead label="In the AI top 5" n={h.top5} of={h.dxScored} prev={P((x) => x.top5, (x) => x.dxScored)} better="up" href={dh({ m: 'top5' }, "In the AI top 5")} />
-            <Kpi label="In the AI top 3" n={h.top3} of={h.dxScored} prev={P((x) => x.top3, (x) => x.dxScored)} better="up" href={dh({ m: 'top3' }, "In the AI top 3")} />
-            <Kpi label="Doctor's Dx was the AI's #1" n={h.top1} of={h.dxScored} prev={P((x) => x.top1, (x) => x.dxScored)} better="up" href={dh({ m: 'top1' }, "Doctor's Dx was the AI's #1")} />
-            <Kpi label="Doctor added own Dx" n={h.dxAddedNonAi} of={h.dxScored} prev={P((x) => x.dxAddedNonAi, (x) => x.dxScored)} better="down" href={dh({ m: 'dx_added' }, "Doctor added own Dx")} />
+            <Kpi lead label={LABEL.top5} n={h.top5} of={h.dxScored} prev={P((x) => x.top5, (x) => x.dxScored)} better="up" href={dh({ m: 'top5' }, LABEL.top5)} />
+            <Kpi label={LABEL.top3} n={h.top3} of={h.dxScored} prev={P((x) => x.top3, (x) => x.dxScored)} better="up" href={dh({ m: 'top3' }, LABEL.top3)} />
+            <Kpi label={LABEL.top1} n={h.top1} of={h.dxScored} prev={P((x) => x.top1, (x) => x.dxScored)} better="up" href={dh({ m: 'top1' }, LABEL.top1)} />
+            <Kpi label={LABEL.dxAdded} n={h.dxAddedNonAi} of={h.dxScored} prev={P((x) => x.dxAddedNonAi, (x) => x.dxScored)} better="down" href={dh({ m: 'dx_added' }, LABEL.dxAdded)} />
             <Kpi label="AI diagnoses selected per case" value={perCase(h.patterns?.dxAiSelected, h.patterns?.dxScored)}
               note={`${fmt(h.patterns?.dxAiSelected ?? 0)} AI diagnoses${perCase(p?.patterns?.dxAiSelected, p?.patterns?.dxScored) !== '—' ? ` · was ${perCase(p?.patterns?.dxAiSelected, p?.patterns?.dxScored)}` : ''}`} />
           </div>
@@ -338,11 +339,11 @@ export function OverviewTab({ data, prev, prevLabel, base, onTab }: {
         <section className="overflow-hidden rounded-lg border border-border bg-surface" aria-label="Treatment KPIs">
           <div className="px-5 pt-3 text-xs text-muted-foreground">Treatment · base: {fmt(h.ttxGenerated)} TTx cases ({base} with AI medicines){prevLabel ? ` · ${prevLabel}` : ''}</div>
           <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6">
-            <Kpi label="AI generated a TTx list" n={h.ttxGenerated} of={h.visits} prev={P((x) => x.ttxGenerated, (x) => x.visits)} better="up" href={dh({ m: 'ttx_generated' }, "AI generated a TTx list")} />
-            <Kpi label="AI medicine kept as is" n={h.casesUnchanged} of={h.ttxGenerated} prev={P((x) => x.casesUnchanged, (x) => x.ttxGenerated)} better="up" href={dh({ m: 'ttx_unchanged' }, "AI medicine kept as is")} />
-            <Kpi label="AI medicine changed" n={h.casesChanged} of={h.ttxGenerated} prev={P((x) => x.casesChanged, (x) => x.ttxGenerated)} better="down" href={dh({ m: 'ttx_changed' }, "AI medicine changed")} />
-            <Kpi label="AI medications not used" n={h.casesNotPicked} of={h.ttxGenerated} prev={P((x) => x.casesNotPicked, (x) => x.ttxGenerated)} better="down" href={dh({ m: 'ttx_not_used' }, "AI medications not used")} />
-            <Kpi label="Doctor added a medicine" n={h.casesAdded} of={h.ttxGenerated} prev={P((x) => x.casesAdded, (x) => x.ttxGenerated)} better="down" href={dh({ m: 'ttx_added' }, "Doctor added a medicine")} />
+            <Kpi label={LABEL.ttxGenerated} n={h.ttxGenerated} of={h.visits} prev={P((x) => x.ttxGenerated, (x) => x.visits)} better="up" href={dh({ m: 'ttx_generated' }, LABEL.ttxGenerated)} />
+            <Kpi label={LABEL.ttxKept} n={h.casesUnchanged} of={h.ttxGenerated} prev={P((x) => x.casesUnchanged, (x) => x.ttxGenerated)} better="up" href={dh({ m: 'ttx_unchanged' }, LABEL.ttxKept)} />
+            <Kpi label={LABEL.ttxChanged} n={h.casesChanged} of={h.ttxGenerated} prev={P((x) => x.casesChanged, (x) => x.ttxGenerated)} better="down" href={dh({ m: 'ttx_changed' }, LABEL.ttxChanged)} />
+            <Kpi label={LABEL.ttxNotUsed} n={h.casesNotPicked} of={h.ttxGenerated} prev={P((x) => x.casesNotPicked, (x) => x.ttxGenerated)} better="down" href={dh({ m: 'ttx_not_used' }, LABEL.ttxNotUsed)} />
+            <Kpi label={LABEL.ttxAdded} n={h.casesAdded} of={h.ttxGenerated} prev={P((x) => x.casesAdded, (x) => x.ttxGenerated)} better="down" href={dh({ m: 'ttx_added' }, LABEL.ttxAdded)} />
             <Kpi label="AI medicines per case" value={h.ttxGenerated ? (h.aiMedicines / h.ttxGenerated).toFixed(1) : '—'} note={`${fmt(h.aiMedicines)} medicines${p && p.ttxGenerated ? ` · was ${(p.aiMedicines / p.ttxGenerated).toFixed(1)}` : ''}`} />
           </div>
         </section>
@@ -410,7 +411,7 @@ export function OverviewTab({ data, prev, prevLabel, base, onTab }: {
           <button type="button" className="mt-3 inline-flex h-8 items-center rounded-md border border-control px-3 text-sm hover:bg-raised" onClick={() => onTab('diagnosis')}>View all</button>
         </Card>
 
-        <Card title="Paediatric vs general" meta={`Paediatric = age ${data.ai.headline.paediatricMaxAge} or under · ${base}`}>
+        <Card title={LABEL.paedVsGeneral} meta={`Paediatric = age ${data.ai.headline.paediatricMaxAge} or under · ${base}`}>
           {/* Rings left, table right when the card is wide enough; stacked (rings first) otherwise. */}
           <div className="flex flex-wrap items-start gap-x-6 gap-y-4">
           <PaedRings ph={ph} ah={ah} />
