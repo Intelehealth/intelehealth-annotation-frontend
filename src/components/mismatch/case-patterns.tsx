@@ -10,6 +10,9 @@ import { ChevronDown, ChevronRight } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import type { CasePatterns } from '@/lib/api/mismatch';
 import { BASE, BASE_LABEL, deltaText, GROUPS, groupShares, STATS, statValue, type PatternKind } from '@/lib/case-patterns';
+import type { PatternKey } from '@/lib/api/mismatch';
+import { bucketRange } from '@/lib/drill';
+import { Drill } from './drill-link';
 
 const TONE: Record<string, string> = { ai: 'bg-blue-700', mixed: 'bg-sky-400', own: 'bg-amber-400', none: 'bg-slate-300' };
 const th = 'px-3 py-2 font-medium';
@@ -17,6 +20,9 @@ const thR = 'px-3 py-2 text-right font-medium';
 const td = 'px-3 py-2';
 const tdR = 'px-3 py-2 text-right tabular-nums';
 const fmt = (n: number) => n.toLocaleString();
+/** #43 every count opens exactly its visits (backend drill metric `pattern`, k = the pattern key). */
+const P = ({ k, n, label, at }: { k: PatternKey; n: number; label: string; at?: Record<string, string> }) =>
+  <Drill spec={{ m: 'pattern', k, ...at }} label={label}>{fmt(n)}</Drill>;
 
 type Row = { name: string } & Partial<CasePatterns>;
 
@@ -69,11 +75,12 @@ export function CasePatternsSection({ kind, patterns, prev, prevLabel, rows, gra
                   ))}
                 </div>
                 <ul className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-xs text-slate-600">
+                  <li className="tabular-nums"><P k={BASE[kind]} n={total} label={BASE_LABEL[kind]} /> {BASE_LABEL[kind]}</li>
                   {shares.map((s) => (
                     <li key={s.group.key} className="flex items-center gap-1.5">
                       <span className={cn('inline-block h-2.5 w-2.5 rounded-sm', TONE[s.group.tone])} />
                       {s.group.label} <b className="tabular-nums text-slate-900">{s.pct.toFixed(1)}%</b>
-                      <span className="tabular-nums">({fmt(s.n)})</span>
+                      <span className="tabular-nums">(<P k={s.group.key} n={s.n} label={s.group.label} />)</span>
                     </li>
                   ))}
                 </ul>
@@ -91,7 +98,7 @@ export function CasePatternsSection({ kind, patterns, prev, prevLabel, rows, gra
                       <tr key={s.key}>
                         <td className={cn(td, s.sub && 'pl-8 text-slate-600')}>{s.label}</td>
                         <td className={tdR}>
-                          {v === null ? '—' : s.kind === 'share' ? <>{fmt(patterns?.[s.key] ?? 0)} <span className="text-slate-500">({v.toFixed(1)}%)</span></> : v.toFixed(2)}
+                          {v === null ? '—' : s.kind === 'share' ? <><P k={s.key} n={patterns?.[s.key] ?? 0} label={s.label} /> <span className="text-slate-500">({v.toFixed(1)}%)</span></> : v.toFixed(2)}
                         </td>
                         <td className={cn(tdR, 'text-slate-500')}>{d ?? '—'}</td>
                       </tr>
@@ -117,10 +124,10 @@ export function CasePatternsSection({ kind, patterns, prev, prevLabel, rows, gra
                         return (
                           <tr key={r.name}>
                             <td className={cn(td, 'whitespace-nowrap')}>{r.name}</td>
-                            <td className={tdR}>{fmt(b)}</td>
+                            <td className={tdR}><P k={BASE[kind]} n={b} label={`${r.name} · ${BASE_LABEL[kind]}`} at={bucketRange(r.name, grain)} /></td>
                             {GROUPS[kind].map((g) => {
                               const n = r[g.key] ?? 0;
-                              return <td key={g.key} className={tdR}>{fmt(n)} <span className="text-slate-500">({((100 * n) / b).toFixed(1)}%)</span></td>;
+                              return <td key={g.key} className={tdR}><P k={g.key} n={n} label={`${r.name} · ${g.label}`} at={bucketRange(r.name, grain)} /> <span className="text-slate-500">({((100 * n) / b).toFixed(1)}%)</span></td>;
                             })}
                           </tr>
                         );
