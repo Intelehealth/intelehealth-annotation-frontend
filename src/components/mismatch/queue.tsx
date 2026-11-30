@@ -67,13 +67,21 @@ const POPS: { value: '' | 'paediatric' | 'general'; label: string; key: 'all' | 
 ];
 
 const istDay = (offset = 0) => new Date(Date.now() + 5.5 * 3600_000 - offset * 86400_000).toISOString().slice(0, 10);
-const DATE_PRESETS = [
-  { key: 'today', label: 'Today', from: () => istDay(0) },
-  { key: '7', label: 'Last 7 days', from: () => istDay(6) },
-  { key: '30', label: 'Last 30 days', from: () => istDay(29) },
+/** Monday of the current IST week. */
+const istMonday = () => { const d = new Date(Date.now() + 5.5 * 3600_000); d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7)); return d.toISOString().slice(0, 10); };
+const shortDay = (ymd: string) => new Date(`${ymd}T00:00:00Z`).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
+type DatePreset = { key: string; label: string; from: string; to?: string; title?: string };
+/** #54 Date chips: Today, Last working day (latest day before today with visits, from the server), This week, 7 / 30 days, This month. */
+const datePresets = (lastWorkingDay?: string | null): DatePreset[] => [
+  { key: 'today', label: 'Today', from: istDay(0) },
+  ...(lastWorkingDay ? [{ key: 'lastday', label: 'Last working day', from: lastWorkingDay, to: lastWorkingDay, title: shortDay(lastWorkingDay) }] : []),
+  { key: 'week', label: 'This week', from: istMonday() },
+  { key: '7', label: 'Last 7 days', from: istDay(6) },
+  { key: '30', label: 'Last 30 days', from: istDay(29) },
+  { key: 'month', label: 'This month', from: `${istDay(0).slice(0, 8)}01` },
 ];
-// #21: with no dates the server shows the last 45 days; "All dates" lifts that.
-const RECENT_LABEL = 'Last 45 days';
+/** #54 Default dates: Last 30 days (the "Last 45 days" chip is gone); Months / All dates stay for custom ranges. */
+const defaultDates = (): QueueQuery => ({ from: istDay(29) });
 export const RED_FLAG_LABEL = 'Flagged by clinical team';
 export const FOLLOW_UPS_LABEL = 'Follow-ups';
 export const NO_RESPONSE_LABEL = 'No doctor response';
@@ -114,7 +122,8 @@ export function MismatchQueue({ workspaceId, tab, refreshKey, onCounts, canAnnot
       // #20/#21: filters live in the URL so a view can be shared and linked; URL > this tab's saved filters > default.
       const fromUrl = queueFromUrl(window.location.search);
       const saved = fromUrl ?? (JSON.parse(sessionStorage.getItem(storeKey) ?? '{}') as QueueQuery);
-      setQ({ ...DEFAULT, ...saved, page: 1 });
+      const hasDates = !!(saved.from || saved.to || saved.range);
+      setQ({ ...DEFAULT, ...(hasDates ? {} : defaultDates()), ...saved, page: 1 });
       setSearch(saved.q ?? ''); setDx(saved.dx ?? ''); setMed(saved.med ?? '');
     } catch { /* storage unavailable */ }
     setReady(true);
@@ -171,7 +180,7 @@ export function MismatchQueue({ workspaceId, tab, refreshKey, onCounts, canAnnot
   // Q1: the population toggle; like every filter it is kept in the URL.
   const setPopulation = (p: '' | 'paediatric' | 'general') => set({ population: p || undefined });
   const set = (patch: Partial<QueueQuery>) => setQ((p) => ({ ...p, ...patch, page: patch.page ?? 1 }));
-  const clearAll = () => { setSearch(''); setDx(''); setMed(''); setQ({ ...DEFAULT, sort: q.sort }); };
+  const clearAll = () => { setSearch(''); setDx(''); setMed(''); setQ({ ...DEFAULT, ...defaultDates(), sort: q.sort }); };
   const drill = drillOf(q as Record<string, unknown>);
   const pages = data ? Math.max(1, Math.ceil(data.total / (q.limit ?? 25))) : 1;
 
@@ -209,8 +218,9 @@ export function MismatchQueue({ workspaceId, tab, refreshKey, onCounts, canAnnot
     }
     return out;
   }, [q, facets]);
-  const datePreset = DATE_PRESETS.find((p) => q.from === p.from() && !q.to)?.key;
-  const recentOn = !q.from && !q.to && q.range !== 'all';
+  const presets = datePresets(data?.window?.lastWorkingDay);
+  // A preset is on when the dates match it exactly; Today wins over This week / This month on the same from.
+  const datePreset = presets.find((p) => q.from === p.from && (q.to ?? undefined) === (p.to ?? undefined) && !q.range)?.key;
   const allOn = !q.from && !q.to && q.range === 'all';
   const monthOn = archive?.months.find((m) => q.from === m.from && q.to === m.to);
   const years = useMemo(() => {
@@ -260,15 +270,11 @@ export function MismatchQueue({ workspaceId, tab, refreshKey, onCounts, canAnnot
             ))}
           </div>
           <div className="relative inline-flex flex-wrap gap-1" role="group" aria-label="Dates">
-            <button onClick={() => set({ from: undefined, to: undefined, range: undefined })} aria-pressed={recentOn}
-              className={cn('rounded-full border px-3 py-1 text-xs font-medium', recentOn ? 'border-indigo-600 bg-indigo-600 text-white' : 'hover:bg-accent')}>
-              {RECENT_LABEL}
-            </button>
-            {DATE_PRESETS.map((p) => (
-              <button key={p.key} aria-pressed={datePreset === p.key}
-                onClick={() => set(datePreset === p.key ? { from: undefined, to: undefined, range: undefined } : { from: p.from(), to: undefined, range: undefined })}
+            {presets.map((p) => (
+              <button key={p.key} aria-pressed={datePreset === p.key} title={p.title}
+                onClick={() => set(datePreset === p.key ? { ...defaultDates(), to: undefined, range: undefined } : { from: p.from, to: p.to, range: undefined })}
                 className={cn('rounded-full border px-3 py-1 text-xs font-medium', datePreset === p.key ? 'border-indigo-600 bg-indigo-600 text-white' : 'hover:bg-accent')}>
-                {p.label}
+                {p.label}{p.title ? <span className="ml-1 opacity-75">· {p.title}</span> : null}
               </button>
             ))}
             <button onClick={() => setMonthsOpen((o) => !o)} aria-expanded={monthsOpen} aria-pressed={!!monthOn}
