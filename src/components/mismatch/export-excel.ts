@@ -2,7 +2,9 @@ import type { AiHeadline, DashboardData, TatRow } from '@/lib/api/mismatch';
 import { doctorLabel, EQUIV_REASON_LABEL, RULE_LABEL } from '@/lib/api/mismatch';
 import { doctorTable, planTable } from '@/lib/dashboard-tables';
 import { adviceEnglish, displayName } from '@/lib/format-display';
-import { CHANGE_LABEL, LABEL } from '@/lib/dashboard-labels';
+import { CHANGE_LABEL, LABEL, RANK_BAND, VERDICT_SHORT } from '@/lib/dashboard-labels';
+import { DDX_VERDICTS, TTX_VERDICTS } from '@/lib/api/mismatch';
+import { bucketRows, grainHead, type Grain } from '@/lib/trend-grain';
 import type { ChangeType } from '@/lib/api/mismatch';
 import { BASE, BASE_LABEL, GROUPS, STATS, statValue, type PatternKind } from '@/lib/case-patterns';
 
@@ -10,6 +12,8 @@ type Cell = string | number | null;
 type Col = { header: string; pct?: boolean; width?: number };
 
 const share = (n: number, d: number) => (d ? n / d : null);
+const CHANGE_KEYS = Object.keys(CHANGE_LABEL) as ChangeType[];
+const VERDICT_KEYS = [...new Set([...DDX_VERDICTS, ...TTX_VERDICTS].map((v) => v.value))];
 /** "a → b" pairs: each side named as on the dashboard. */
 const pairName = (s: string) => String(s ?? '').split(' → ').map((x) => displayName(x)).join(' → ');
 /** A timestamp as IST wall time ("24 Nov 2026, 15:15"); a relative "11h ago" would go stale in a file. */
@@ -21,7 +25,7 @@ const istTime = (t: string | null | undefined) =>
  * as an .xlsx with one sheet per dashboard tab. exceljs is loaded on click so
  * it stays out of the page bundle.
  */
-export async function exportDashboardExcel(data: DashboardData, meta: { programme: string; period: string; patients: string; followUps?: string; dxMatch?: string; written?: boolean }) {
+export async function exportDashboardExcel(data: DashboardData, meta: { programme: string; period: string; patients: string; followUps?: string; dxMatch?: string; written?: boolean; grain?: Grain }) {
   const ExcelJS = (await import('exceljs')).default;
   const wb = new ExcelJS.Workbook();
   wb.created = new Date();
@@ -58,6 +62,10 @@ export async function exportDashboardExcel(data: DashboardData, meta: { programm
 
   const ai = data.ai;
   const { all, paediatric, adult } = ai.headline;
+  // #39 periods at the grain the dashboard shows (Trend by Day / Week / Month), newest first like the tabs.
+  const grain: Grain = meta.grain ?? 'day';
+  const periods = [...bucketRows(ai.byDay, grain)].reverse();
+  const per = grain === 'day' ? 'day' : grain;
 
   // Overview
   const ov = sheet('Overview');
@@ -106,8 +114,8 @@ export async function exportDashboardExcel(data: DashboardData, meta: { programm
           ? [st.label, p?.[st.key] ?? 0, v === null ? null : v / 100, null]
           : [st.label, null, null, v === null ? null : Number(v.toFixed(2))];
       }));
-    block(cp, `${title}: by day`, [{ header: 'Date' }, { header: BASE_LABEL[kind] }, ...GROUPS[kind].map((g) => ({ header: g.label }))],
-      ai.byDay.filter((r) => (r[BASE[kind]] ?? 0) > 0).map((r) => [r.name, r[BASE[kind]] ?? 0, ...GROUPS[kind].map((g) => r[g.key] ?? 0)]));
+    block(cp, `${title}: by ${per}`, [{ header: grainHead(grain) }, { header: BASE_LABEL[kind] }, ...GROUPS[kind].map((g) => ({ header: g.label }))],
+      periods.filter((r) => (r[BASE[kind]] ?? 0) > 0).map((r) => [r.name, r[BASE[kind]] ?? 0, ...GROUPS[kind].map((g) => r[g.key] ?? 0)]));
   }
 
   // Diagnosis
@@ -116,9 +124,13 @@ export async function exportDashboardExcel(data: DashboardData, meta: { programm
   const dxCells = (r: { visits: number; scored: number; picked: number; top1: number; top3: number; top5: number; addedNonAi: number; equivalent?: number }): Cell[] =>
     [r.visits, r.scored, share(r.top5, r.scored), share(r.top3, r.scored), share(r.top1, r.scored), r.scored - r.top5, r.addedNonAi, r.equivalent ?? 0].slice(0, meta.written ? 7 : 8);
   const dx = sheet('Diagnosis');
-  block(dx, 'Top 5 / 3 / 1 by day', [{ header: 'Date' }, ...dxCols], ai.byDay.map((r) => [r.name, ...dxCells(r)]));
+  block(dx, `Top 5 / 3 / 1 by ${per}`, [{ header: grainHead(grain) }, ...dxCols], periods.map((r) => [r.name, ...dxCells(r)]));
   block(dx, 'By doctor and day', [{ header: 'Date' }, { header: 'Doctor' }, ...dxCols], ai.byDoctorDay.map((r) => [r.date, doctorLabel(r.doctor), ...dxCells(r)]));
-  block(dx, "Report by doctor's final diagnosis", [{ header: 'Diagnosis', width: 40 }, ...dxCols], ai.byDx.map((r) => [displayName(r.name), ...dxCells(r)]));
+  // #39 with "Where it fails": not at #1 and where the AI ranked the doctor's diagnosis.
+  block(dx, "Report by doctor's final diagnosis", [{ header: 'Diagnosis', width: 40 }, ...dxCols, { header: RANK_BAND.notAt1 }, { header: RANK_BAND.r1 }, { header: RANK_BAND.r23 }, { header: RANK_BAND.r45 }, { header: RANK_BAND.out }],
+    [...ai.byDx].sort((a, b) => (b.scored - b.top1) - (a.scored - a.top1)).map((r) => [displayName(r.name), ...dxCells(r), r.scored - r.top1, r.top1, r.top3 - r.top1, r.top5 - r.top3, r.scored - r.top5]));
+  // #39 the Diagnosis tab's "Diagnoses doctors added", most common first.
+  block(dx, 'Diagnoses doctors added', [{ header: 'Diagnosis', width: 40 }, { header: 'Visits' }], (ai.addedDiagnoses ?? []).map((r) => [displayName(r.name), r.count]));
   block(dx, 'AI confidence label calibration', [{ header: 'Label' }, { header: 'Suggestions' }, { header: 'Doctor picked it %', pct: true }, { header: 'Avg rank' }, { header: 'As AI #1' }, { header: '#1 picked %', pct: true }],
     data.confidence.map((r) => [r.name, r.suggestions, share(r.picked, r.suggestions), r.avgRank != null ? Number(r.avgRank.toFixed(2)) : null, r.asTop1, share(r.top1Picked, r.asTop1)]));
   block(dx, 'Agreement per AI #1 diagnosis', [{ header: "AI's #1 diagnosis", width: 40 }, { header: 'Visits' }, { header: 'In top 5 %', pct: true }, { header: 'Doctor picked #1 %', pct: true }, { header: 'MRR' }],
@@ -132,8 +144,12 @@ export async function exportDashboardExcel(data: DashboardData, meta: { programm
   const tx = sheet('Treatment');
   block(tx, 'Type of change (AI medicines kept but changed)', [{ header: 'Change', width: 28 }, { header: 'Medicines' }],
     Object.entries(ai.changeTypes).map(([k, n]) => [CHANGE_LABEL[k as ChangeType] ?? k.replace(/_/g, ' '), n]));
-  block(tx, 'Report by AI medicine', [{ header: 'Medicine', width: 50 }, { header: 'Suggested' }, { header: `${LABEL.unchanged} %`, pct: true }, { header: `${LABEL.changed} %`, pct: true }, { header: `${LABEL.notUsed} %`, pct: true }, { header: CHANGE_LABEL.dose }, { header: CHANGE_LABEL.frequency }, { header: CHANGE_LABEL.duration }, { header: CHANGE_LABEL.instructions }, { header: 'Paediatric' }],
-    ai.medicines.map((m) => [displayName(m.name), m.suggested, share(m.unchanged, m.suggested), share(m.changed, m.suggested), share(m.notPicked, m.suggested), m.changes.dose, m.changes.frequency, m.changes.duration, m.changes.instructions, m.paediatric]));
+  block(tx, 'Report by AI medicine', [{ header: 'Medicine', width: 50 }, { header: 'Suggested' }, { header: `${LABEL.unchanged} %`, pct: true }, { header: `${LABEL.changed} %`, pct: true }, { header: `${LABEL.notUsed} %`, pct: true }, ...CHANGE_KEYS.map((k) => ({ header: CHANGE_LABEL[k] })), { header: 'Paediatric' }],
+    ai.medicines.map((m) => [displayName(m.name), m.suggested, share(m.unchanged, m.suggested), share(m.changed, m.suggested), share(m.notPicked, m.suggested), ...CHANGE_KEYS.map((k) => m.changes[k] ?? 0), m.paediatric]));
+  // #39 the Treatment tab's "Changed / not used / added by <grain>" (% of TTx cases).
+  block(tx, `${LABEL.ttxChanged} / not used / added by ${per}`, [{ header: grainHead(grain) }, { header: 'TTx cases' },
+    { header: LABEL.ttxChanged }, { header: `${LABEL.ttxChanged} %`, pct: true }, { header: LABEL.ttxNotUsed }, { header: `${LABEL.ttxNotUsed} %`, pct: true }, { header: LABEL.ttxAdded }, { header: `${LABEL.ttxAdded} %`, pct: true }],
+    periods.filter((r) => r.ttxGenerated > 0).map((r) => [r.name, r.ttxGenerated, r.casesChanged, share(r.casesChanged, r.ttxGenerated), r.casesNotPicked, share(r.casesNotPicked, r.ttxGenerated), r.casesAdded, share(r.casesAdded, r.ttxGenerated)]));
   const plan = planTable(data);
   if (plan.rows.length) block(tx, 'Treatment plan by type', plan.cols, plan.rows, '% of visits; kept / changed / not used / doctor added are % of visits where the AI suggested that type.');
   block(tx, 'Medicines the doctor added', [{ header: 'Medicine', width: 50 }, { header: 'Times added' }, { header: 'Paediatric' }, { header: 'Commonest dose', width: 24 }, { header: 'Commonest frequency', width: 24 }, { header: 'Commonest duration', width: 20 }],
@@ -208,8 +224,9 @@ export async function exportDashboardExcel(data: DashboardData, meta: { programm
     ['Discussed with clinical team (% of annotated)', s.review.discussed ?? 0, share(s.review.discussed ?? 0, s.review.done)],
     ['Flagged by clinical team', s.review.redFlag ?? 0, null],
   ]);
-  block(an, 'Annotator progress (by annotation date)', [{ header: 'Annotator', width: 28 }, { header: 'Annotated' }, { header: 'Diagnosis' }, { header: 'Treatment' }, { header: 'Flagged by clinical team', width: 24 }, { header: 'Discussed with clinical team', width: 28 }, { header: 'Last active', width: 22 }],
-    data.progress.reviewers.map((r) => [r.name, r.annotated, r.ddx, r.ttx, r.followUp, r.discussed ?? 0, istTime(r.lastActive)]));
+  block(an, 'Annotator progress (by annotation date)', [{ header: 'Annotator', width: 28 }, { header: 'Annotated' }, { header: 'Drafts' }, { header: 'Diagnosis' }, { header: 'Treatment' }, { header: 'Flagged by clinical team', width: 24 }, { header: 'Discussed with clinical team', width: 28 },
+    ...VERDICT_KEYS.map((k) => ({ header: `Verdict: ${VERDICT_SHORT[k] ?? k}` })), { header: 'Last active', width: 22 }],
+    data.progress.reviewers.map((r) => [r.name, r.annotated, r.drafts ?? 0, r.ddx, r.ttx, r.followUp, r.discussed ?? 0, ...VERDICT_KEYS.map((k) => r.verdicts?.[k] ?? 0), istTime(r.lastActive)]));
   block(an, 'Mismatch type', [{ header: 'Type', width: 28 }, { header: 'Visits' }], [
     ['Diagnosis only', s.mismatch.ddx], ['Treatment only', s.mismatch.ttx], ['Diagnosis and treatment', s.mismatch.both], ['No mismatch', s.mismatch.none],
   ]);
