@@ -22,25 +22,25 @@ const data = {
 describe('doctorTable', () => {
   it('matches the Doctors tab: one row per doctor, same columns', () => {
     const { cols, rows } = doctorTable(data);
-    expect(cols).toHaveLength(16);
+    expect(cols).toHaveLength(12); // #35 in-the-note times live on the TAT sheet
     expect(rows.every((r) => r.length === cols.length)).toBe(true);
     // P7: top 5 -> 3 -> 1
-    expect(rows[0]).toEqual(['Dr #111', 20, 0.8, 0.7, 0.5, 10, 0.4, 0.3, 0.2, 0.5, 6, 4, 3, 7, null, null]);
+    expect(rows[0]).toEqual(['Dr #111', 20, 0.8, 0.7, 0.5, 10, 0.4, 0.3, 0.2, 0.5, 6, 4]);
   });
   it('blanks rates under 5 visits and missing joins; never shows names', () => {
     const r = doctorTable(data).rows[1];
     expect(r[0]).toBe('Dr #222');
     expect(r.slice(2, 5)).toEqual([null, null, null]);
-    expect(r.slice(6, 16)).toEqual([null, null, null, null, null, null, null, null, null, null]);
+    expect(r.slice(6, 12)).toEqual([null, null, null, null, null, null]);
   });
 });
 
 describe('planTable', () => {
-  it('one row per plan type; non-AI types read "AI not suggesting yet"', () => {
+  it('only the plan types the AI suggests (#35)', () => {
     const { cols, rows } = planTable(data);
     expect(rows.every((r) => r.length === cols.length)).toBe(true);
     expect(rows[0]).toEqual(['Medicines', 0.5, 0.4, 0.3, 0.2, 0.5, 30, 0.75]);
-    expect(rows[1]).toEqual(['Tests', 'AI not suggesting yet', null, null, null, null, 8, 0.2]);
+    expect(rows).toHaveLength(1); // Tests: AI not suggesting yet -> not listed
   });
   it('is empty without plan data', () => {
     expect(planTable({ ...data, plan: undefined }).rows).toEqual([]);

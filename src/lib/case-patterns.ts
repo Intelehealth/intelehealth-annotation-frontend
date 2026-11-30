@@ -26,21 +26,19 @@ export const BASE_LABEL: Record<PatternKind, string> = { dx: 'visits with an AI 
 
 /** A row of the metrics table: a share of the base (n, %) or an average per case. */
 export interface PatternStat { label: string; key: PatternKey; kind: 'share' | 'avg'; sub?: boolean }
+// #35 removed as redundant: "with AI + own diagnoses" (= the AI + own group), "Diagnoses per case" and
+// "Medicines prescribed per case" (= the sum of the two per-case rows below them), "AI diagnoses selected
+// per case" and "AI medicines suggested per case" (= the Overview KPIs of the same name).
 export const STATS: Record<PatternKind, PatternStat[]> = {
   dx: [
     { label: 'Visits with multiple diagnoses', key: 'dxMulti', kind: 'share' },
     { label: 'with ≥ 2 AI diagnoses', key: 'dxMultiAi', kind: 'share', sub: true },
-    { label: 'with AI + own diagnoses', key: 'dxMultiMixed', kind: 'share', sub: true },
     { label: 'with ≥ 2 and no AI diagnosis', key: 'dxMultiNoAi', kind: 'share', sub: true },
-    { label: 'Diagnoses per case', key: 'dxTotal', kind: 'avg' },
-    { label: 'AI diagnoses selected per case', key: 'dxAiSelected', kind: 'avg' },
     { label: 'Own diagnoses added per case', key: 'dxOwnAdded', kind: 'avg' },
   ],
   ttx: [
-    { label: 'AI medicines suggested per case', key: 'ttxAiSuggested', kind: 'avg' },
     { label: 'AI medicines selected per case', key: 'ttxAiSelected', kind: 'avg' },
     { label: 'Medicines the doctor added per case', key: 'ttxOwnAdded', kind: 'avg' },
-    { label: 'Medicines prescribed per case', key: 'ttxPrescribed', kind: 'avg' },
   ],
 };
 

@@ -457,9 +457,8 @@ function EquivalentPanel({ data }: { data: DashboardData }) {
           </button>
         </div>
       )}>
-      <div className="grid grid-cols-2 gap-3 px-4 pt-4 md:grid-cols-4">
-        <Stat label="Strict: final Dx in AI top 5" n={h.top5} of={h.dxScored} ofLabel="visits with an AI list" drill={{ m: 'top5' }} />
-        <Stat label="Strict: final Dx in AI top 1" n={h.top1} of={h.dxScored} ofLabel="visits with an AI list" drill={{ m: 'top1' }} />
+      {/* #35 the strict top 5 / top 1 tiles repeated the Overview KPIs. */}
+      <div className="grid grid-cols-2 gap-3 px-4 pt-4">
         <Stat label="Equivalent suggested, not picked" n={h.dxEquivalentNotPicked} of={h.dxScored} ofLabel="visits with an AI list" accent drill={{ m: 'dx_equiv' }} />
         <Stat label="Matches overruled by annotators" value={fmt(eqv.byRule.reduce((s, r) => s + r.overruled, 0))}
           note={eqv.byRule.map((r) => `${RULE_LABEL[r.rule]}: ${r.overruled} of ${r.reviewed} reviewed`).join(' · ') || 'None reviewed yet'} />
@@ -504,16 +503,7 @@ function TreatmentTab({ data, grain, prev, prevLabel }: { data: DashboardData; g
     <>
       <CasePatternsSection kind="ttx" patterns={h.patterns} prev={prev?.ai.headline.all.patterns ?? null}
         prevLabel={prev ? prevLabel : null} rows={periods} grain={grain} base={aiBase(data)} />
-      <div className="grid gap-5 md:grid-cols-3">
-        {TTX_CASES.map((c) => (
-          <Section key={c.key} title={c.label} description={`${c.note} · ${aiBase(data)}`}>
-            <div className="flex items-baseline gap-3 px-4 py-3">
-              <span className="text-3xl font-semibold tabular-nums text-slate-900"><Drill spec={{ m: c.m }} label={c.label}>{pctOf(h[c.key], h.ttxGenerated)}</Drill></span>
-              <span className="text-sm text-slate-500"><Drill spec={{ m: c.m }} label={c.label}>{fmt(h[c.key])}</Drill> of <Drill spec={{ m: 'ttx_generated' }} label="TTx cases">{fmt(h.ttxGenerated)}</Drill> TTx cases</span>
-            </div>
-          </Section>
-        ))}
-      </div>
+      {/* #35 the changed / not used / added tiles repeated the Overview KPIs; the by-period table below stays. */}
       <Section title={`Changed / not used / added by ${grain}`} description={`% of TTx cases · ${aiBase(data)}`}>
         <Table empty={!trend.length} head={(
           <tr>
@@ -601,7 +591,8 @@ function TreatmentTab({ data, grain, prev, prevLabel }: { data: DashboardData; g
       </Section>
 
       {/* R2: the whole treatment plan by item type, from the generic model (non-medicine types: AI not suggesting yet). */}
-      {data.plan && (
+      {/* #35 only the types the AI suggests (medicines today); doctor-entered tests / advice / referral / follow-up are on the Tests tab. */}
+      {data.plan && data.plan.some((p) => p.aiAvailable) && (
         <Section title="Treatment plan by type" description={`% of visits · ${aiBase(data)}`}>
           <Table head={(
             <tr>
@@ -609,7 +600,7 @@ function TreatmentTab({ data, grain, prev, prevLabel }: { data: DashboardData; g
               <th className={thR}>Not used</th><th className={thR}>Doctor added</th><th className={thR}>Doctor entered</th>
             </tr>
           )}>
-            {data.plan.map((p) => (
+            {data.plan.filter((p) => p.aiAvailable).map((p) => (
               <tr key={p.type}>
                 <td className={cn(td, 'font-medium')}>{PLAN_TYPE_LABEL[p.type]}</td>
                 {p.aiAvailable ? (
@@ -678,16 +669,15 @@ function DoctorsTab({ data }: { data: DashboardData }) {
   // D6: one table per consulting doctor (pseudo id only). Rates on fewer than 5 visits show as a dash.
   const rows = data.ai.byDoctor;
   const misBy = new Map((data.doctors ?? []).map((d) => [d.doctor, d]));
-  const tatBy = (doc: string, kind: 'new' | 'follow_up') => data.tat?.byDoctorKind?.find((r) => r.doctor === doc && r.kind === kind);
   const rate = (n: number, d: number) => (d >= MIN_DOCTOR_N ? pctOf(n, d) : '—');
-  const tatCell = (r?: TatRow) => (r && r.consultMedian !== null && r.visits >= MIN_DOCTOR_N ? <>{fmtMin(r.consultMedian)}<span className="ml-1 text-[11px] text-slate-500">p90 {fmtMin(r.consultP90)}</span></> : '—');
+  // #35 the "In note · new / follow-up" times are on the Turnaround time tab (By doctor: new vs follow-up).
   return (
-    <Section title="By doctor" description={`Pseudo id · ${aiBase(data)} · TAT and reviews: all visits`}>
+    <Section title="By doctor" description={`Pseudo id · ${aiBase(data)} · reviews: all visits`}>
       <Table empty={!rows.length} head={(
         <tr>
           <th className={th}>Doctor</th><th className={thR}>Scored</th><th className={thR}>Top 5</th><th className={thR}>Top 3</th><th className={thR}>Top 1</th>
           <th className={thR}>TTx cases</th><th className={thR}>Unchanged</th><th className={thR}>Changed</th><th className={thR}>Not used</th><th className={thR}>Added meds</th>
-          <th className={thR}>Mismatches</th><th className={thR}>Reviewed</th><th className={thR}>In note · new</th><th className={thR}>In note · follow-up</th>
+          <th className={thR}>Mismatches</th><th className={thR}>Reviewed</th>
         </tr>
       )}>
         {rows.map((r) => {
@@ -707,8 +697,6 @@ function DoctorsTab({ data }: { data: DashboardData }) {
               <td className={tdR}>{r.casesAdded !== undefined ? rate(r.casesAdded, r.ttxGenerated) : '—'}</td>
               <td className={tdR}>{x ? fmt(x.mismatches) : '—'}</td>
               <td className={tdR}>{x ? fmt(x.annotated) : '—'}</td>
-              <td className={tdR}>{tatCell(tatBy(r.name, 'new'))}</td>
-              <td className={tdR}>{tatCell(tatBy(r.name, 'follow_up'))}</td>
             </tr>
           );
         })}
@@ -762,8 +750,9 @@ function TatTab({ data }: { data: DashboardData }) {
       </div>
       <Section title="Paediatric vs adult" description="All visits · follow-ups included">
         <Table head={<TatHead first="Patients" />}>
-          {[a, t.paediatric, t.adult].map((r) => (
-            <tr key={r.name}><td className={cn(td, 'font-medium capitalize')}>{r.name === 'all' ? 'All' : r.name}</td><TatCells r={r} /></tr>
+          {/* #35 the "All" row repeated the four tiles above. */}
+          {[t.paediatric, t.adult].map((r) => (
+            <tr key={r.name}><td className={cn(td, 'font-medium capitalize')}>{r.name}</td><TatCells r={r} /></tr>
           ))}
         </Table>
       </Section>
@@ -783,11 +772,14 @@ function TatTab({ data }: { data: DashboardData }) {
           </Table>
         </Section>
       )}
-      <Section title="By doctor" description="Pseudo id · all visits · follow-ups included">
-        <Table empty={!t.byDoctor.length} head={<TatHead first="Doctor" />}>
-          {t.byDoctor.map((r) => <tr key={r.name}><td className={cn(td, 'whitespace-nowrap font-medium')}>{doctorLabel(r.name)}</td><TatCells r={r} /></tr>)}
-        </Table>
-      </Section>
+      {/* #35 "By doctor" is shown only when the new / follow-up split is missing (older backend). */}
+      {!t.byDoctorKind && (
+        <Section title="By doctor" description="Pseudo id · all visits · follow-ups included">
+          <Table empty={!t.byDoctor.length} head={<TatHead first="Doctor" />}>
+            {t.byDoctor.map((r) => <tr key={r.name}><td className={cn(td, 'whitespace-nowrap font-medium')}>{doctorLabel(r.name)}</td><TatCells r={r} /></tr>)}
+          </Table>
+        </Section>
+      )}
       <div className="grid gap-6 xl:grid-cols-2">
         <Section title="By month" description="All visits · follow-ups included">
           <Table empty={!months.length} head={<TatHead first="Month" />}>
@@ -861,12 +853,15 @@ function AnnotationTab({ data, queueHref }: { data: DashboardData; queueHref?: (
             { name: 'Diagnosis only', count: s.mismatch.ddx },
             { name: 'Treatment only', count: s.mismatch.ttx },
             { name: 'Diagnosis and treatment', count: s.mismatch.both },
-            { name: 'No mismatch', count: s.mismatch.none },
+            // #35 the three types sum to "Mismatches in this period"; "No mismatch" is its complement.
           ]} drill={(name) => ({ spec: { m: 'mismatch', k: MISMATCH_KEY[name] }, label: `Mismatch type: ${name}` })} />
         </Section>
-        <Section title="Doctor rejected the AI (stated reason)" description="All visits · follow-ups included">
-          <RankedList items={data.rejections ?? []} empty="No reasons recorded in this period." />
-        </Section>
+        {/* #35 shown only when a doctor stated a reason in the period (almost never filled by the app). */}
+        {(data.rejections ?? []).length > 0 && (
+          <Section title="Doctor rejected the AI (stated reason)" description="All visits · follow-ups included">
+            <RankedList items={data.rejections ?? []} />
+          </Section>
+        )}
       </div>
       <Section title="Why the equivalent AI suggestion was not picked" description="Annotators' answers">
         <RankedList items={(data.ai.equivalent?.reasons ?? []).filter((r) => r.count).map((r) => ({ name: EQUIV_REASON_LABEL[r.name] ?? r.name, count: r.count }))} empty="No answers yet in this period." />

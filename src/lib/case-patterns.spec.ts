@@ -13,10 +13,10 @@ describe('case patterns (#17)', () => {
   });
   it('shares are % of the base, averages are per case', () => {
     const multi = STATS.dx.find((s) => s.key === 'dxMulti')!;
-    const perCase = STATS.dx.find((s) => s.key === 'dxTotal')!;
+    const perCase = STATS.dx.find((s) => s.key === 'dxOwnAdded')!;
     expect(statValue(dx, 'dx', multi)).toBe(40);
-    expect(statValue(dx, 'dx', perCase)).toBe(1.5);
-    expect(statValue(ttx, 'ttx', STATS.ttx[3])).toBe(1.5);
+    expect(statValue(dx, 'dx', perCase)).toBe(0.5);
+    expect(statValue(ttx, 'ttx', STATS.ttx.find((s) => s.key === 'ttxOwnAdded')!)).toBe(0.75);
   });
   it('no base -> no value and no delta', () => {
     expect(statValue({ dxScored: 0 }, 'dx', STATS.dx[0])).toBeNull();
@@ -25,6 +25,14 @@ describe('case patterns (#17)', () => {
   });
   it('deltas in points for shares and in units for averages', () => {
     expect(deltaText(40, 37.5, STATS.dx[0])).toBe('+2.5 pts');
-    expect(deltaText(1.5, 1.75, STATS.dx[4])).toBe('−0.25');
+    expect(deltaText(1.5, 1.75, STATS.dx.find((s) => s.kind === 'avg')!)).toBe('−0.25');
+  });
+});
+
+describe('#35 no redundant Case-patterns rows', () => {
+  it('drops the rows equal to a group, a sum of rows or an Overview KPI', () => {
+    const keys = [...STATS.dx, ...STATS.ttx].map((s) => s.key);
+    for (const k of ['dxMultiMixed', 'dxTotal', 'dxAiSelected', 'ttxAiSuggested', 'ttxPrescribed']) expect(keys).not.toContain(k);
+    expect(keys).toEqual(['dxMulti', 'dxMultiAi', 'dxMultiNoAi', 'dxOwnAdded', 'ttxAiSelected', 'ttxOwnAdded']);
   });
 });

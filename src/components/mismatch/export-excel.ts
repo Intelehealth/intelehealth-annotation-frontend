@@ -78,12 +78,12 @@ export async function exportDashboardExcel(data: DashboardData, meta: { programm
   const head = (h: AiHeadline): Cell[][] => [
     ['Visits', h.visits, null],
     [LABEL.dxGenerated, h.dxGenerated, share(h.dxGenerated, h.visits)],
-    ['Doctor picked an AI Dx', h.dxPicked, share(h.dxPicked, h.dxScored)],
+    // #35 "Doctor picked an AI Dx" always equalled Top 5; its complement is the useful number.
+    ['Not in AI top 5', h.dxScored - h.top5, share(h.dxScored - h.top5, h.dxScored)],
     [LABEL.top5, h.top5, share(h.top5, h.dxScored)],
     [LABEL.top3, h.top3, share(h.top3, h.dxScored)],
     [LABEL.top1, h.top1, share(h.top1, h.dxScored)],
     [LABEL.dxAdded, h.dxAddedNonAi, share(h.dxAddedNonAi, h.dxScored)],
-    ['Doctor opened a rationale', 'Not logged by the app yet', null],
     [LABEL.ttxGenerated, h.ttxGenerated, share(h.ttxGenerated, h.visits)],
     [LABEL.aiMedsPerCase, h.ttxGenerated ? Number((h.aiMedicines / h.ttxGenerated).toFixed(2)) : null, null],
     [LABEL.ttxKept, h.casesUnchanged, share(h.casesUnchanged, h.ttxGenerated)],
@@ -161,8 +161,6 @@ export async function exportDashboardExcel(data: DashboardData, meta: { programm
   if (ai.equivalent && !meta.written) {
     const eqs = sheet('Equivalent not picked');
     block(eqs, 'Equivalent suggested, not picked', [{ header: 'Metric', width: 40 }, { header: 'Visits' }, { header: '% of visits with an AI list', pct: true }], [
-      ['Strict: final Dx in AI top 5', all.top5, share(all.top5, all.dxScored)],
-      ['Strict: final Dx in AI top 1', all.top1, share(all.top1, all.dxScored)],
       ['Equivalent suggested, not picked', all.dxEquivalentNotPicked, share(all.dxEquivalentNotPicked, all.dxScored)],
     ], 'Separate metric: an AI suggestion matching the doctor\'s own Dx by a named rule that the doctor did not pick. Strict numbers are unchanged.');
     block(eqs, 'Pairs', [{ header: 'AI suggestion', width: 40 }, { header: "Doctor's diagnosis", width: 40 }, { header: 'Rule', width: 26 }, { header: 'Avg AI rank' }, { header: 'Visits' }, { header: 'Reviewed' }, { header: 'Overruled' }],
@@ -177,8 +175,9 @@ export async function exportDashboardExcel(data: DashboardData, meta: { programm
   const dr = sheet('Doctors');
   const doc = doctorTable(data);
   block(dr, 'By doctor', doc.cols, doc.rows, 'Pseudo id only. Blank = fewer than 5 visits. In the note = doctor opened the note -> prescription shared.');
-  block(dr, 'Annotator verdicts by doctor', [{ header: 'Doctor' }, { header: 'Visits' }, { header: 'Mismatches' }, { header: 'Reviewed' }, { header: 'Dx: doctor right' }, { header: 'Dx: AI right' }, { header: 'TTx: doctor right' }, { header: 'TTx: AI right' }],
-    (data.doctors ?? []).map((r) => [doctorLabel(r.doctor), r.visits, r.mismatches, r.annotated, r.ddxDoctorRight, r.ddxAiRight, r.ttxDoctorRight, r.ttxAiRight]));
+  // #35 visits / mismatches / reviewed are in "By doctor" above; only the verdicts here.
+  block(dr, 'Annotator verdicts by doctor', [{ header: 'Doctor' }, { header: 'Dx: doctor right' }, { header: 'Dx: AI right' }, { header: 'TTx: doctor right' }, { header: 'TTx: AI right' }],
+    (data.doctors ?? []).map((r) => [doctorLabel(r.doctor), r.ddxDoctorRight, r.ddxAiRight, r.ttxDoctorRight, r.ttxAiRight]));
 
   // Turnaround time (minutes; every visit, follow-ups included)
   if (data.tat) {
@@ -193,7 +192,7 @@ export async function exportDashboardExcel(data: DashboardData, meta: { programm
     const kind = (k: string) => (k === 'follow_up' ? 'Follow-up visit' : 'New visit');
     if (t.byKind) block(tt, 'New vs follow-up visits', [{ header: 'Visit type', width: 18 }, ...tatCols], t.byKind.map((r) => [kind(r.name), ...tatCells(r)]), 'Follow-up = the doctor\'s only diagnosis is "Follow-up visit".');
     if (t.byDoctorKind) block(tt, 'By doctor: new vs follow-up', [{ header: 'Doctor', width: 16 }, { header: 'Visit type', width: 18 }, ...tatCols], t.byDoctorKind.map((r) => [doctorLabel(r.doctor), kind(r.kind), ...tatCells(r)]));
-    block(tt, 'By doctor', [{ header: 'Doctor', width: 16 }, ...tatCols], t.byDoctor.map((r) => [doctorLabel(r.name), ...tatCells(r)]));
+    if (!t.byDoctorKind) block(tt, 'By doctor', [{ header: 'Doctor', width: 16 }, ...tatCols], t.byDoctor.map((r) => [doctorLabel(r.name), ...tatCells(r)]));
     block(tt, 'By month', [{ header: 'Month', width: 16 }, ...tatCols], [...t.byMonth].reverse().map((r) => [r.name, ...tatCells(r)]));
     block(tt, 'By doctor and month', [{ header: 'Month', width: 12 }, { header: 'Doctor', width: 16 }, ...tatCols], t.byDoctorMonth.map((r) => [r.month, doctorLabel(r.doctor), ...tatCells(r)]));
     block(tt, 'By day', [{ header: 'Date', width: 14 }, ...tatCols], [...t.byDay].reverse().map((r) => [r.name, ...tatCells(r)]));
@@ -228,7 +227,7 @@ export async function exportDashboardExcel(data: DashboardData, meta: { programm
     ...VERDICT_KEYS.map((k) => ({ header: `Verdict: ${VERDICT_SHORT[k] ?? k}` })), { header: 'Last active', width: 22 }],
     data.progress.reviewers.map((r) => [r.name, r.annotated, r.drafts ?? 0, r.ddx, r.ttx, r.followUp, r.discussed ?? 0, ...VERDICT_KEYS.map((k) => r.verdicts?.[k] ?? 0), istTime(r.lastActive)]));
   block(an, 'Mismatch type', [{ header: 'Type', width: 28 }, { header: 'Visits' }], [
-    ['Diagnosis only', s.mismatch.ddx], ['Treatment only', s.mismatch.ttx], ['Diagnosis and treatment', s.mismatch.both], ['No mismatch', s.mismatch.none],
+    ['Diagnosis only', s.mismatch.ddx], ['Treatment only', s.mismatch.ttx], ['Diagnosis and treatment', s.mismatch.both],
   ]);
   block(an, 'Doctor rejected the AI (stated reason)', [{ header: 'Reason', width: 40 }, { header: 'Visits' }], (data.rejections ?? []).map((r) => [r.name, r.count]));
 
