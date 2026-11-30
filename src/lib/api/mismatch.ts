@@ -41,7 +41,7 @@ export interface Highlight {
 }
 
 export interface QueueItem {
-  uuid: string; visitId?: number; visitPseudoId: string | null; doctor: string | null; encounterAt?: string; gender?: string; age?: number; specialty?: string;
+  uuid: string; visitId?: number; visitPseudoId: string | null; doctor: string | null; encounterAt?: string; gender?: string; age?: number; /** #42 when the API sends it */ ageMonths?: number | null; specialty?: string;
   complaint?: string; referral?: { specialist: string; urgent: boolean } | null; followUpInDays?: number | null; mismatchType: MismatchType; aiTop1: string | null; bestRank: number | null;
   pickedBy: 'clicked' | 'name' | null; followUpOnly: boolean;
   /** false = the doctor has not written or clicked a diagnosis yet (shown only with the No doctor response toggle). */
@@ -196,7 +196,7 @@ export type OtherReview = Review & { by: { _id: string; name: string } | null; s
 
 export interface VisitDetail {
   uuid: string; visitId?: number; visitPseudoId?: string; source: MismatchSource; encounterAt?: string;
-  demographics?: { patientId?: number; patientPseudoId?: string; gender?: string; age?: number; visitStartedDate?: string | null };
+  demographics?: { patientId?: number; patientPseudoId?: string; gender?: string; age?: number; /** #42 total months, when the API sends it */ ageMonths?: number | null; visitStartedDate?: string | null };
   /** IST wall-clock strings from OpenMRS: doctor opened the visit note / shared the prescription. */
   doctorTimestamps?: { doctorStartedVisitNoteAt?: string | null; prescriptionSharedAt?: string | null } | null;
   providers?: { creatorPseudoId?: string | null; doctorPseudoIds?: string[] | null } | null;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { adviceEnglish, dash, deUnderscore, displayName, niceCase, referralParts, referralText } from './format-display';
+import { adviceEnglish, ageLabel, dash, deUnderscore, displayName, niceCase, referralParts, referralText } from './format-display';
 
 describe('adviceEnglish (L1)', () => {
   it('shows only the English part of bilingual advice', () => {
@@ -43,5 +43,24 @@ describe('format-display (G2)', () => {
     expect(referralParts('General Physician:PHC:Elective:If fever persist')).toEqual({ specialist: 'General Physician', facility: 'PHC', urgency: 'Elective', reason: 'If fever persist' });
     expect(referralParts('Orthopedic Specialist::Elective:')).toEqual({ specialist: 'Orthopedic Specialist', facility: '', urgency: 'Elective', reason: '' });
     expect(referralText('Namco_Dermatology:NA:Urgent:rash: spreading')).toBe('Namco Dermatology · Urgent · rash: spreading');
+  });
+});
+
+describe('ageLabel (#42)', () => {
+  it('never shows an infant as 0', () => {
+    expect(ageLabel(0)).toBe('Under 1 year');
+    expect(ageLabel(0, null, true)).toBe('<1y');
+  });
+  it('uses months when the API sends them', () => {
+    expect(ageLabel(0, 4)).toBe('4 months');
+    expect(ageLabel(0, 1)).toBe('1 month');
+    expect(ageLabel(2, 27)).toBe('2 y 3 m');
+    expect(ageLabel(0, 4, true)).toBe('4m');
+    expect(ageLabel(2, 27, true)).toBe('2y 3m');
+  });
+  it('keeps whole years for everyone else', () => {
+    expect(ageLabel(34)).toBe('34');
+    expect(ageLabel(34, null, true)).toBe('34y');
+    expect(ageLabel(null)).toBeNull();
   });
 });
