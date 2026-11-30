@@ -20,6 +20,7 @@ import { earlierRanges, presetRange } from '@/lib/period-range';
 import { MIN_DOCTOR_N } from '@/lib/dashboard-tables';
 import { adviceEnglish, displayName } from '@/lib/format-display';
 import { CHANGE_LABEL } from '@/lib/dashboard-labels';
+import { bucketRows, type Grain } from '@/lib/trend-grain';
 import { rate, TableSearch, useRowFilter } from './shared';
 import { Drill, DrillProvider } from './drill-link';
 import { useWrittenView, WrittenViewProvider } from './dx-view';
@@ -51,7 +52,7 @@ const POPULATIONS = [
   { key: 'adult', label: 'Adult (18+)' },
 ];
 
-type Grain = 'day' | 'week' | 'month';
+
 const TABS = [
   { key: 'overview', label: 'Overview' },
   { key: 'diagnosis', label: 'Diagnosis' },
@@ -187,6 +188,7 @@ export function MismatchDashboard({ workspaceId, programme = '', canExport = fal
                   patients: POPULATIONS.find((p) => p.key === population)?.label ?? 'All patients',
                   followUps: data.ai.headline.includeFollowUps ? 'Follow-ups included' : 'Follow-ups excluded',
                   written: dxMatch === 'assisted',
+                  grain,
                   dxMatch: dxMatch === 'assisted' ? 'Clicked + written by doctor (same or equivalent)' : 'Clicked by doctor',
                 });
               } catch (e) {
@@ -333,21 +335,8 @@ function RankedList({ items, empty = 'None in this period.', wrap, render, drill
   );
 }
 
-// Sums daily rows into weeks (Monday) or months.
-function bucket<T extends { name: string }>(rows: T[], grain: Grain): T[] {
-  if (grain === 'day') return rows;
-  const out = new Map<string, T>();
-  for (const r of rows) {
-    const d = new Date(`${r.name}T00:00:00Z`);
-    if (grain === 'week') d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7));
-    const key = grain === 'month' ? r.name.slice(0, 7) : ymd(d);
-    const cur = out.get(key);
-    if (!cur) { out.set(key, { ...r, name: key }); continue; }
-    const acc = cur as Record<string, unknown>;
-    for (const [k, v] of Object.entries(r)) if (typeof v === 'number') acc[k] = ((acc[k] as number) ?? 0) + v;
-  }
-  return [...out.values()];
-}
+// Sums daily rows into weeks (Monday) or months (shared with the Excel export).
+const bucket = bucketRows;
 
 const DxHead = ({ first }: { first: string }) => {
   const written = useWrittenView();

@@ -18,9 +18,7 @@ import { countTip } from '@/lib/chart-tooltip';
 
 // Theme variables (globals.css), so the bars stay visible in dark mode.
 const PERSON_COLORS = ['var(--c-navy)', 'var(--c-blue)', 'var(--c-sky)', 'var(--c-teal)', 'var(--c-slate)', 'var(--c-light)', 'var(--c-ink)'];
-const VERDICT_SHORT: Record<string, string> = {
-  ai_correct: 'AI right', doctor_correct: 'Doctor right', both_acceptable: 'Both OK', neither: 'Neither', insufficient: 'Too thin',
-};
+import { VERDICT_SHORT } from '@/lib/dashboard-labels';
 
 const th = 'px-4 py-2 font-medium';
 const thR = 'px-4 py-2 text-right font-medium';

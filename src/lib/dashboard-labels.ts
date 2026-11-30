@@ -27,3 +27,11 @@ export const CHANGE_LABEL: Record<ChangeType, string> = {
   dose: 'Dose', frequency: 'Frequency', duration: 'Duration', instructions: 'Instructions',
   not_in_prescription: 'Not found in prescription', no_visible_difference: 'No visible difference',
 };
+
+/** Annotator verdicts, short form (annotator table and its Excel block). */
+export const VERDICT_SHORT: Record<string, string> = {
+  ai_correct: 'AI right', doctor_correct: 'Doctor right', both_acceptable: 'Both OK', neither: 'Neither', insufficient: 'Too thin',
+};
+
+/** "Where it fails" rank bands (Overview). */
+export const RANK_BAND = { r1: "AI's #1", r23: '#2–3', r45: '#4–5', out: 'Not in top 5', notAt1: 'Not at #1' } as const;
