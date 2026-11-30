@@ -1,13 +1,20 @@
 import type { AiHeadline, DashboardData, TatRow } from '@/lib/api/mismatch';
 import { doctorLabel, EQUIV_REASON_LABEL, RULE_LABEL } from '@/lib/api/mismatch';
 import { doctorTable, planTable } from '@/lib/dashboard-tables';
-import { adviceEnglish } from '@/lib/format-display';
+import { adviceEnglish, displayName } from '@/lib/format-display';
+import { CHANGE_LABEL, LABEL } from '@/lib/dashboard-labels';
+import type { ChangeType } from '@/lib/api/mismatch';
 import { BASE, BASE_LABEL, GROUPS, STATS, statValue, type PatternKind } from '@/lib/case-patterns';
 
 type Cell = string | number | null;
 type Col = { header: string; pct?: boolean; width?: number };
 
 const share = (n: number, d: number) => (d ? n / d : null);
+/** "a → b" pairs: each side named as on the dashboard. */
+const pairName = (s: string) => String(s ?? '').split(' → ').map((x) => displayName(x)).join(' → ');
+/** A timestamp as IST wall time ("24 Nov 2026, 15:15"); a relative "11h ago" would go stale in a file. */
+const istTime = (t: string | null | undefined) =>
+  t ? new Date(t).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }) : null;
 
 /**
  * Exports what the AI dashboard shows, with the same period / patient filters,
@@ -62,26 +69,26 @@ export async function exportDashboardExcel(data: DashboardData, meta: { programm
   ], 'Follow-up visits only record medicine adherence and how the patient feels, so AI suggestions on them are not considered.');
   const head = (h: AiHeadline): Cell[][] => [
     ['Visits', h.visits, null],
-    ['AI generated a Dx list', h.dxGenerated, share(h.dxGenerated, h.visits)],
+    [LABEL.dxGenerated, h.dxGenerated, share(h.dxGenerated, h.visits)],
     ['Doctor picked an AI Dx', h.dxPicked, share(h.dxPicked, h.dxScored)],
-    ['Final Dx in AI top 5', h.top5, share(h.top5, h.dxScored)],
-    ['…in AI top 3', h.top3, share(h.top3, h.dxScored)],
-    ['…was the AI top 1', h.top1, share(h.top1, h.dxScored)],
-    ['Doctor added a non-AI Dx', h.dxAddedNonAi, share(h.dxAddedNonAi, h.dxScored)],
+    [LABEL.top5, h.top5, share(h.top5, h.dxScored)],
+    [LABEL.top3, h.top3, share(h.top3, h.dxScored)],
+    [LABEL.top1, h.top1, share(h.top1, h.dxScored)],
+    [LABEL.dxAdded, h.dxAddedNonAi, share(h.dxAddedNonAi, h.dxScored)],
     ['Doctor opened a rationale', 'Not logged by the app yet', null],
-    ['AI generated a TTx list', h.ttxGenerated, share(h.ttxGenerated, h.visits)],
-    ['AI medicines per case', h.ttxGenerated ? Number((h.aiMedicines / h.ttxGenerated).toFixed(2)) : null, null],
-    ['Picked a medicine unchanged', h.casesUnchanged, share(h.casesUnchanged, h.ttxGenerated)],
-    ['Picked a medicine with changes', h.casesChanged, share(h.casesChanged, h.ttxGenerated)],
-    ['AI medications not used', h.casesNotPicked, share(h.casesNotPicked, h.ttxGenerated)],
-    ['Added a new medicine', h.casesAdded, share(h.casesAdded, h.ttxGenerated)],
+    [LABEL.ttxGenerated, h.ttxGenerated, share(h.ttxGenerated, h.visits)],
+    [LABEL.aiMedsPerCase, h.ttxGenerated ? Number((h.aiMedicines / h.ttxGenerated).toFixed(2)) : null, null],
+    [LABEL.ttxKept, h.casesUnchanged, share(h.casesUnchanged, h.ttxGenerated)],
+    [LABEL.ttxChanged, h.casesChanged, share(h.casesChanged, h.ttxGenerated)],
+    [LABEL.ttxNotUsed, h.casesNotPicked, share(h.casesNotPicked, h.ttxGenerated)],
+    [LABEL.ttxAdded, h.casesAdded, share(h.casesAdded, h.ttxGenerated)],
   ];
   block(ov, 'Headline (all patients)', [{ header: 'Metric', width: 34 }, { header: 'Count' }, { header: '%', pct: true }], head(all),
     'Dx % are of visits with an AI list; TTx % are of visits with an AI treatment plan.');
   const pa = head(paediatric);
   const ad = head(adult);
-  block(ov, `Paediatric (age ${ai.headline.paediatricMaxAge} or under) vs adult`,
-    [{ header: 'Metric', width: 34 }, { header: 'Paediatric' }, { header: 'Paediatric %', pct: true }, { header: 'Adult' }, { header: 'Adult %', pct: true }],
+  block(ov, `${LABEL.paedVsGeneral} (paediatric = age ${ai.headline.paediatricMaxAge} or under)`,
+    [{ header: 'Metric', width: 34 }, { header: 'Paediatric' }, { header: 'Paediatric %', pct: true }, { header: LABEL.general }, { header: `${LABEL.general} %`, pct: true }],
     pa.map((r, i) => [r[0], r[1], r[2], ad[i][1], ad[i][2]]));
 
   // #17 Case patterns: groups (each case in exactly one) + multiplicity / averages, then by day.
@@ -111,27 +118,27 @@ export async function exportDashboardExcel(data: DashboardData, meta: { programm
   const dx = sheet('Diagnosis');
   block(dx, 'Top 5 / 3 / 1 by day', [{ header: 'Date' }, ...dxCols], ai.byDay.map((r) => [r.name, ...dxCells(r)]));
   block(dx, 'By doctor and day', [{ header: 'Date' }, { header: 'Doctor' }, ...dxCols], ai.byDoctorDay.map((r) => [r.date, doctorLabel(r.doctor), ...dxCells(r)]));
-  block(dx, "Report by doctor's final diagnosis", [{ header: 'Diagnosis', width: 40 }, ...dxCols], ai.byDx.map((r) => [r.name, ...dxCells(r)]));
+  block(dx, "Report by doctor's final diagnosis", [{ header: 'Diagnosis', width: 40 }, ...dxCols], ai.byDx.map((r) => [displayName(r.name), ...dxCells(r)]));
   block(dx, 'AI confidence label calibration', [{ header: 'Label' }, { header: 'Suggestions' }, { header: 'Doctor picked it %', pct: true }, { header: 'Avg rank' }, { header: 'As AI #1' }, { header: '#1 picked %', pct: true }],
     data.confidence.map((r) => [r.name, r.suggestions, share(r.picked, r.suggestions), r.avgRank != null ? Number(r.avgRank.toFixed(2)) : null, r.asTop1, share(r.top1Picked, r.asTop1)]));
   block(dx, 'Agreement per AI #1 diagnosis', [{ header: "AI's #1 diagnosis", width: 40 }, { header: 'Visits' }, { header: 'In top 5 %', pct: true }, { header: 'Doctor picked #1 %', pct: true }, { header: 'MRR' }],
-    data.aiTop1Agreement.map((r) => [r.name, r.visits, share(r.top5, r.visits), share(r.top1, r.visits), Number(r.mrr.toFixed(3))]));
-  block(dx, 'Most common misses (AI #1 → doctor)', [{ header: 'Pair', width: 60 }, { header: 'Visits' }], data.mismatchPairs.missed.map((r) => [r.name, r.count]));
-  block(dx, 'Right list, wrong order (AI #1 → doctor)', [{ header: 'Pair', width: 60 }, { header: 'Visits' }], data.mismatchPairs.rankedLower.map((r) => [r.name, r.count]));
+    data.aiTop1Agreement.map((r) => [displayName(r.name), r.visits, share(r.top5, r.visits), share(r.top1, r.visits), Number(r.mrr.toFixed(3))]));
+  block(dx, 'Most common misses (AI #1 → doctor)', [{ header: 'Pair', width: 60 }, { header: 'Visits' }], data.mismatchPairs.missed.map((r) => [pairName(r.name), r.count]));
+  block(dx, 'Right list, wrong order (AI #1 → doctor)', [{ header: 'Pair', width: 60 }, { header: 'Visits' }], data.mismatchPairs.rankedLower.map((r) => [pairName(r.name), r.count]));
   block(dx, 'By specialty', [{ header: 'Specialty' }, { header: 'Visits' }, { header: 'Top 5 %', pct: true }, { header: 'Top 1 %', pct: true }, { header: 'MRR' }],
     data.specialties.map((r) => [r.name, r.visits, share(r.top5, r.visits), share(r.top1, r.visits), Number(r.mrr.toFixed(3))]));
 
   // Treatment
   const tx = sheet('Treatment');
   block(tx, 'Type of change (AI medicines kept but changed)', [{ header: 'Change', width: 28 }, { header: 'Medicines' }],
-    Object.entries(ai.changeTypes).map(([k, n]) => [k.replace(/_/g, ' '), n]));
-  block(tx, 'Report by AI medicine', [{ header: 'Medicine', width: 50 }, { header: 'Suggested' }, { header: 'Unchanged %', pct: true }, { header: 'Changed %', pct: true }, { header: 'Not picked %', pct: true }, { header: 'Dose' }, { header: 'Frequency' }, { header: 'Duration' }, { header: 'Instructions' }, { header: 'Paediatric' }],
-    ai.medicines.map((m) => [m.name, m.suggested, share(m.unchanged, m.suggested), share(m.changed, m.suggested), share(m.notPicked, m.suggested), m.changes.dose, m.changes.frequency, m.changes.duration, m.changes.instructions, m.paediatric]));
+    Object.entries(ai.changeTypes).map(([k, n]) => [CHANGE_LABEL[k as ChangeType] ?? k.replace(/_/g, ' '), n]));
+  block(tx, 'Report by AI medicine', [{ header: 'Medicine', width: 50 }, { header: 'Suggested' }, { header: `${LABEL.unchanged} %`, pct: true }, { header: `${LABEL.changed} %`, pct: true }, { header: `${LABEL.notUsed} %`, pct: true }, { header: CHANGE_LABEL.dose }, { header: CHANGE_LABEL.frequency }, { header: CHANGE_LABEL.duration }, { header: CHANGE_LABEL.instructions }, { header: 'Paediatric' }],
+    ai.medicines.map((m) => [displayName(m.name), m.suggested, share(m.unchanged, m.suggested), share(m.changed, m.suggested), share(m.notPicked, m.suggested), m.changes.dose, m.changes.frequency, m.changes.duration, m.changes.instructions, m.paediatric]));
   const plan = planTable(data);
   if (plan.rows.length) block(tx, 'Treatment plan by type', plan.cols, plan.rows, '% of visits; kept / changed / not used / doctor added are % of visits where the AI suggested that type.');
   block(tx, 'Medicines the doctor added', [{ header: 'Medicine', width: 50 }, { header: 'Times added' }, { header: 'Paediatric' }, { header: 'Commonest dose', width: 24 }, { header: 'Commonest frequency', width: 24 }, { header: 'Commonest duration', width: 20 }],
     ai.addedMedicines.map((m) => [m.name, m.count, m.paediatric, m.dose, m.frequency, m.duration]));
-  block(tx, 'Medicines added, by diagnosis', [{ header: 'Diagnosis → medicine', width: 70 }, { header: 'Times' }], data.addedForDiagnosis.map((r) => [r.name, r.count]));
+  block(tx, 'Medicines added, by diagnosis', [{ header: 'Diagnosis → medicine', width: 70 }, { header: 'Times' }], data.addedForDiagnosis.map((r) => [pairName(r.name), r.count]));
 
   // D3: equivalent suggested but not picked (separate from the strict numbers)
   // #35 not in "+ Written by doctor": there an equivalent suggestion already counts as a pick (Top 5).
@@ -143,7 +150,7 @@ export async function exportDashboardExcel(data: DashboardData, meta: { programm
       ['Equivalent suggested, not picked', all.dxEquivalentNotPicked, share(all.dxEquivalentNotPicked, all.dxScored)],
     ], 'Separate metric: an AI suggestion matching the doctor\'s own Dx by a named rule that the doctor did not pick. Strict numbers are unchanged.');
     block(eqs, 'Pairs', [{ header: 'AI suggestion', width: 40 }, { header: "Doctor's diagnosis", width: 40 }, { header: 'Rule', width: 26 }, { header: 'Avg AI rank' }, { header: 'Visits' }, { header: 'Reviewed' }, { header: 'Overruled' }],
-      ai.equivalent.pairs.map((p) => [p.aiName, p.doctorName, RULE_LABEL[p.rule] ?? p.rule, p.avgRank, p.count, p.reviewed, p.overruled]));
+      ai.equivalent.pairs.map((p) => [displayName(p.aiName), displayName(p.doctorName), RULE_LABEL[p.rule] ?? p.rule, p.avgRank, p.count, p.reviewed, p.overruled]));
     block(eqs, 'By rule', [{ header: 'Rule', width: 26 }, { header: 'Visits' }, { header: 'Reviewed' }, { header: 'Overruled' }],
       ai.equivalent.byRule.map((r) => [RULE_LABEL[r.rule] ?? r.rule, r.count, r.reviewed, r.overruled]));
     block(eqs, 'Why not picked (annotators)', [{ header: 'Reason', width: 50 }, { header: 'Visits' }],
@@ -202,7 +209,7 @@ export async function exportDashboardExcel(data: DashboardData, meta: { programm
     ['Flagged by clinical team', s.review.redFlag ?? 0, null],
   ]);
   block(an, 'Annotator progress (by annotation date)', [{ header: 'Annotator', width: 28 }, { header: 'Annotated' }, { header: 'Diagnosis' }, { header: 'Treatment' }, { header: 'Flagged by clinical team', width: 24 }, { header: 'Discussed with clinical team', width: 28 }, { header: 'Last active', width: 22 }],
-    data.progress.reviewers.map((r) => [r.name, r.annotated, r.ddx, r.ttx, r.followUp, r.discussed ?? 0, r.lastActive]));
+    data.progress.reviewers.map((r) => [r.name, r.annotated, r.ddx, r.ttx, r.followUp, r.discussed ?? 0, istTime(r.lastActive)]));
   block(an, 'Mismatch type', [{ header: 'Type', width: 28 }, { header: 'Visits' }], [
     ['Diagnosis only', s.mismatch.ddx], ['Treatment only', s.mismatch.ttx], ['Diagnosis and treatment', s.mismatch.both], ['No mismatch', s.mismatch.none],
   ]);
