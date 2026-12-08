@@ -62,7 +62,9 @@ function Kpi({ label, n, of, prev, better, lead, value, note, href }: {
     : <div className="-ml-px -mt-px min-w-0 border-l border-t border-border px-5 py-4">{body}</div>;
 }
 
-type Period = { label: string; visits: number; scored: number; top1: number; top3: number; top5: number; ttx: number; kept: number; changed: number; gap: boolean };
+type Period = { label: string; visits: number; scored: number; top1: number; top3: number; top5: number; ttx: number; kept: number; changed: number; gap: boolean;
+  /** Run measures (scored visits with stored AI runs, since 6 Dec 2026). */
+  runScored: number; runTop1: number; runTop5: number; run1Top1: number; run1Top5: number };
 
 const monday = (ymd: string) => {
   const d = new Date(`${ymd}T00:00:00Z`);
@@ -83,9 +85,10 @@ function periods(byDay: DashboardData['ai']['byDay']): { rows: Period[]; weekly:
   const map = new Map<string, Period>();
   for (const d of days) {
     const k = weekly ? monday(d.name) : d.name;
-    const g = map.get(k) ?? { label: k, visits: 0, scored: 0, top1: 0, top3: 0, top5: 0, ttx: 0, kept: 0, changed: 0, gap: false };
+    const g = map.get(k) ?? { label: k, visits: 0, scored: 0, top1: 0, top3: 0, top5: 0, ttx: 0, kept: 0, changed: 0, gap: false, runScored: 0, runTop1: 0, runTop5: 0, run1Top1: 0, run1Top5: 0 };
     g.visits += d.visits; g.scored += d.scored; g.top1 += d.top1; g.top3 += d.top3; g.top5 += d.top5;
     g.ttx += d.ttxGenerated; g.kept += d.casesUnchanged; g.changed += d.casesChanged;
+    g.runScored += d.runScored ?? 0; g.runTop1 += d.runTop1 ?? 0; g.runTop5 += d.runTop5 ?? 0; g.run1Top1 += d.run1Top1 ?? 0; g.run1Top5 += d.run1Top5 ?? 0;
     map.set(k, g);
   }
   const rows = [...map.values()].sort((a, b) => a.label.localeCompare(b.label));
@@ -294,6 +297,7 @@ export function OverviewTab({ data, prev, prevLabel, base, onTab }: {
   const p = prev?.ai.headline.all ?? null;
   const P = (n: (x: AiHeadline) => number, of: (x: AiHeadline) => number) => (p ? { n: n(p), of: of(p) } : null);
   const { rows, weekly } = useMemo(() => periods(data.ai.byDay), [data]);
+  const runRows = useMemo(() => rows.filter((r) => r.runScored > 0), [rows]);
   const fails = useMemo(() => [...data.ai.byDx].filter((g) => g.scored > 0 && g.scored - g.top1 > 0)
     .sort((a, b) => (b.scored - b.top1) - (a.scored - a.top1) || a.name.localeCompare(b.name)), [data]);
   const pairs = data.ai.equivalent?.pairs ?? [];
@@ -364,6 +368,14 @@ export function OverviewTab({ data, prev, prevLabel, base, onTab }: {
           <Trend rows={rows} weekly={weekly} base={(r) => r.scored} gapNote={(r) => `${r.scored} of ${r.visits}`}
             lines={[{ key: 'top5', label: 'In the top 5', color: 'var(--foreground)' }, { key: 'top3', label: 'In the top 3', color: '#8a9099', dash: true }, { key: 'top1', label: "AI's #1", color: 'var(--data)' }]} />
         </Card>
+
+        {runRows.length >= 2 && (
+          <Card title="First answer vs where the doctor picked" meta={`${weekly ? 'Weekly' : 'Daily'} · % of scored visits with AI runs`}>
+            <Trend rows={runRows} weekly={weekly} base={(r) => r.runScored} gapNote={(r) => `${r.runScored} with runs`}
+              lines={[{ key: 'runTop5', label: 'Top 5 · where picked', color: 'var(--foreground)' }, { key: 'run1Top5', label: 'Top 5 · run 1', color: '#8a9099', dash: true },
+                { key: 'runTop1', label: 'Top 1 · where picked', color: 'var(--data)' }, { key: 'run1Top1', label: 'Top 1 · run 1', color: 'var(--data)', dash: true }]} />
+          </Card>
+        )}
 
         <Card title="Treatment over time" meta={`${weekly ? 'Weekly' : 'Daily'} · % of TTx cases`}>
           <Trend rows={rows} weekly={weekly} base={(r) => r.ttx} gapNote={(r) => `${r.ttx} TTx cases`}

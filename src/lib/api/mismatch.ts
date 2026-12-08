@@ -280,6 +280,7 @@ export interface AiHeadline {
   dxEquivalentNotPicked: number;
   /** #17 case patterns (backend src/mismatch/case-patterns.ts). */
   patterns?: CasePatterns;
+  runs?: RunCounts;
 }
 export const PATTERN_KEYS = [
   'dxScored', 'dxOnlyAi', 'dxAiPlusOwn', 'dxOnlyOwn', 'dxNone',
@@ -292,7 +293,13 @@ export type PatternKey = (typeof PATTERN_KEYS)[number];
 export type CasePatterns = Record<PatternKey, number>;
 /** #18: AI Dashboard programme switcher entry (every signed-in user). */
 export interface DashboardProgramme { _id: string; name: string; icon?: string; source: MismatchSource; member: boolean }
-export interface DxAgg { name: string; visits: number; scored: number; picked: number; top1: number; top3: number; top5: number; addedNonAi: number; equivalent: number }
+/**
+ * Run measures (backend ai-metrics RUN_KEYS), over scored visits with stored AI runs (since 6 Dec 2026): runTop* = top-k at the
+ * place the doctor saw (pickedRank) on that base; run1Top* = a picked diagnosis was in run 1's top k; multiRun = 2+ runs;
+ * listChanged = names or order changed between runs. Optional: older backends do not send them.
+ */
+export interface RunCounts { runScored: number; runTop1: number; runTop3: number; runTop5: number; run1Top1: number; run1Top3: number; run1Top5: number; multiRun: number; listChanged: number }
+export interface DxAgg extends Partial<RunCounts> { name: string; visits: number; scored: number; picked: number; top1: number; top3: number; top5: number; addedNonAi: number; equivalent: number }
 export type ChangeType = 'dose' | 'frequency' | 'duration' | 'instructions' | 'not_in_prescription' | 'no_visible_difference';
 export interface AiMetrics {
   headline: { all: AiHeadline; paediatric: AiHeadline; adult: AiHeadline; paediatricMaxAge: number; includeFollowUps: boolean };
@@ -313,6 +320,8 @@ export interface AiMetrics {
   addedMedicines: { name: string; count: number; paediatric: number; dose: string | null; frequency: string | null; duration: string | null }[];
   /** #29 the doctor's own diagnoses (not from the AI list), most common first. */
   addedDiagnoses?: { name: string; count: number }[];
+  /** Run change per AI diagnosis, over scored visits with 2+ runs (visits where it entered / dropped / moved). */
+  runDx?: { name: string; entered: number; dropped: number; moved: number }[];
   orders: Record<'investigations' | 'advice' | 'referrals', { name: string; count: number }[]>;
   /** D3 pairs table (overruled = annotators answered "Not the same condition"), per-rule totals and reason counts. */
   equivalent: {

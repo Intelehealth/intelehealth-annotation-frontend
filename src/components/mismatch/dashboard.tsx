@@ -20,7 +20,7 @@ import { earlierRanges, presetRange } from '@/lib/period-range';
 import { MIN_DOCTOR_N } from '@/lib/dashboard-tables';
 import { adviceEnglish, displayName } from '@/lib/format-display';
 import { CHANGE_LABEL } from '@/lib/dashboard-labels';
-import { bucketRows, type Grain } from '@/lib/trend-grain';
+import { bucketRows, grainHead, type Grain } from '@/lib/trend-grain';
 import { rate, TableSearch, useRowFilter } from './shared';
 import { Drill, DrillProvider } from './drill-link';
 import { useWrittenView, WrittenViewProvider } from './dx-view';
@@ -206,7 +206,7 @@ export function MismatchDashboard({ workspaceId, programme = '', canExport = fal
         {/* #18: a dashboard viewer outside the workspace does not see annotators' work */}
         {TABS.filter((t) => !(viewer && t.key === 'annotation')).map((t) => (
           <button key={t.key} onClick={() => setTab(t.key)}
-            className={cn('-mb-px whitespace-nowrap border-b-2 px-3.5 py-2 text-sm font-medium',
+            className={cn('-mb-px shrink-0 whitespace-nowrap border-b-2 px-3.5 py-2 text-sm font-medium',
               tab === t.key ? 'border-blue-700 text-blue-900' : 'border-transparent text-slate-500 hover:text-slate-900')}>
             {t.label}
           </button>
@@ -369,6 +369,69 @@ const DxCells = ({ r, at, what }: { r: DxAgg; at: At; what: string }) => {
 
 const byName = (r: { name: string }) => r.name;
 
+/**
+ * Run measures (approved 8 Dec 2026), over scored visits whose AI runs are stored (since 6 Dec): top-k where the
+ * doctor saw it vs in run 1's list, and how much the note changes the AI's answer between runs. Every number drills.
+ */
+function RunsSection({ data, days, grain }: { data: DashboardData; days: DxAgg[]; grain: Grain }) {
+  const r = data.ai.headline.all.runs;
+  const runDx = useRowFilter(data.ai.runDx ?? [], byName);
+  if (!r || !r.runScored) return null;
+  const rows = days.filter((x) => (x.runScored ?? 0) > 0);
+  const cell = (x: DxAgg, m: string, n: number | undefined, label: string, pct = true) => {
+    const at = { ...bucketRange(x.name, grain) };
+    return <td className={tdR}><D at={at} what={x.name} m={m} label={label}>{pct ? pctOf(n ?? 0, x.runScored ?? 0) : fmt(n ?? 0)}</D></td>;
+  };
+  return (
+    <>
+      <Section title="AI runs: first answer vs where the doctor picked" description={`Scored visits with AI runs stored · ${fmt(r.runScored)}`}>
+        <div className="grid grid-cols-2 gap-3 px-4 py-4 md:grid-cols-4">
+          <Stat label="Top 1 · where the doctor picked" n={r.runTop1} of={r.runScored} ofLabel="scored with runs" drill={{ m: 'run_top1' }} />
+          <Stat label="Top 1 · run 1" n={r.run1Top1} of={r.runScored} ofLabel="scored with runs" drill={{ m: 'run1_top1' }} />
+          <Stat label="Top 5 · where the doctor picked" n={r.runTop5} of={r.runScored} ofLabel="scored with runs" drill={{ m: 'run_top5' }} />
+          <Stat label="Top 5 · run 1" n={r.run1Top5} of={r.runScored} ofLabel="scored with runs" drill={{ m: 'run1_top5' }} />
+        </div>
+      </Section>
+      <Section title="How much the note changes the AI's answer" description={`Scored visits with AI runs stored · ${fmt(r.runScored)}`}>
+        <div className="grid grid-cols-2 gap-3 px-4 py-4">
+          <Stat label="2+ AI runs" n={r.multiRun} of={r.runScored} ofLabel="scored with runs" drill={{ m: 'multi_run' }} />
+          <Stat label="Top 5 changed between runs" n={r.listChanged} of={r.runScored} ofLabel="scored with runs" accent drill={{ m: 'list_changed' }} />
+        </div>
+        <Table empty={!rows.length} head={(
+          <tr><th className={th}>{grainHead(grain)}</th><th className={thR}>Scored with runs</th><th className={thR}>Top 1 · picked</th><th className={thR}>Top 1 · run 1</th>
+            <th className={thR}>Top 5 · picked</th><th className={thR}>Top 5 · run 1</th><th className={thR}>2+ runs</th><th className={thR}>Top 5 changed</th></tr>
+        )}>
+          {[...rows].map((x) => (
+            <tr key={x.name}>
+              <td className={cn(td, 'whitespace-nowrap')}>{x.name}</td>
+              {cell(x, 'run_scored', x.runScored, 'scored with runs', false)}
+              {cell(x, 'run_top1', x.runTop1, 'top 1 where picked')}
+              {cell(x, 'run1_top1', x.run1Top1, 'top 1 in run 1')}
+              {cell(x, 'run_top5', x.runTop5, 'top 5 where picked')}
+              {cell(x, 'run1_top5', x.run1Top5, 'top 5 in run 1')}
+              {cell(x, 'multi_run', x.multiRun, '2+ AI runs')}
+              {cell(x, 'list_changed', x.listChanged, 'top 5 changed between runs')}
+            </tr>
+          ))}
+        </Table>
+      </Section>
+      <Section title="AI diagnoses that changed between runs" description={`Visits with 2+ AI runs · ${fmt(r.multiRun)}`}
+        action={<TableSearch q={runDx.q} setQ={runDx.setQ} shown={runDx.filtered.length} total={(data.ai.runDx ?? []).length} placeholder="Find a diagnosis…" />}>
+        <Table empty={!runDx.filtered.length} head={<tr><th className={th}>AI diagnosis</th><th className={thR}>Entered</th><th className={thR}>Dropped</th><th className={thR}>Moved</th></tr>}>
+          {runDx.filtered.map((x) => (
+            <tr key={x.name}>
+              <td className={cn(td, 'capitalize')}>{displayName(x.name)}</td>
+              {(['entered', 'dropped', 'moved'] as const).map((k) => (
+                <td key={k} className={tdR}>{x[k] ? <Drill spec={{ m: 'run_dx', k: JSON.stringify([x.name, k]) }} label={`${displayName(x.name)} · ${k} between runs`}>{fmt(x[k])}</Drill> : '—'}</td>
+              ))}
+            </tr>
+          ))}
+        </Table>
+      </Section>
+    </>
+  );
+}
+
 function DiagnosisTab({ data, grain, prev, prevLabel }: { data: DashboardData; grain: Grain; prev: DashboardData | null; prevLabel: string | null }) {
   // #35 In "+ Written by doctor" the equivalent suggestions already count as picks (inside Top 5).
   const written = useWrittenView();
@@ -382,6 +445,7 @@ function DiagnosisTab({ data, grain, prev, prevLabel }: { data: DashboardData; g
       <CasePatternsSection kind="dx" patterns={data.ai.headline.all.patterns} prev={prev?.ai.headline.all.patterns ?? null}
         prevLabel={prev ? prevLabel : null} rows={days} grain={grain} base={aiBase(data)} />
       {!written && <EquivalentPanel data={data} />}
+      <RunsSection data={data} days={days} grain={grain} />
       <div className="grid gap-5 xl:grid-cols-2">
         <Section title={`Top 5 / 3 / 1 by ${grain}`} description={`% of scored · ${aiBase(data)}`}>
           <Table empty={!days.length} head={<DxHead first={grain === 'day' ? 'Date' : grain === 'week' ? 'Week of' : 'Month'} />}>
@@ -679,7 +743,6 @@ function DoctorsTab({ data }: { data: DashboardData }) {
   const rows = data.ai.byDoctor;
   const misBy = new Map((data.doctors ?? []).map((d) => [d.doctor, d]));
   const tatBy = (doc: string, kind: 'new' | 'follow_up') => data.tat?.byDoctorKind?.find((r) => r.doctor === doc && r.kind === kind);
-  const rate = (n: number, d: number) => (d >= MIN_DOCTOR_N ? pctOf(n, d) : '—');
   const tatCell = (r?: TatRow) => (r && r.consultMedian !== null && r.visits >= MIN_DOCTOR_N ? <>{fmtMin(r.consultMedian)}<span className="ml-1 text-[11px] text-slate-500">p90 {fmtMin(r.consultP90)}</span></> : '—');
   return (
     <Section title="By doctor" description={`Pseudo id · ${aiBase(data)} · TAT and reviews: all visits`}>
@@ -692,21 +755,26 @@ function DoctorsTab({ data }: { data: DashboardData }) {
       )}>
         {rows.map((r) => {
           const x = misBy.get(r.name);
+          // UI-UX 8 Dec: every number on this tab opens its visits (backend drill gate walks them).
+          const at = { doctor: r.name };
+          const what = doctorLabel(r.name);
+          const dr = (m: string, label: string, v: ReactNode, extra?: Partial<DrillSpec>) => <D at={{ ...at, ...extra }} what={what} m={m} label={label}>{v}</D>;
+          const rated = (m: string, label: string, n: number, d: number) => (d >= MIN_DOCTOR_N ? dr(m, label, pctOf(n, d)) : '—');
           return (
             <tr key={r.name}>
               <td className={cn(td, 'whitespace-nowrap font-medium')}>{doctorLabel(r.name)}</td>
-              <td className={tdR}>{fmt(r.scored)}</td>
-              <td className={tdR}>{rate(r.top5, r.scored)}</td>
-              <td className={tdR}>{rate(r.top3, r.scored)}</td>
-              <td className={tdR}>{rate(r.top1, r.scored)}</td>
-              <td className={tdR}>{fmt(r.ttxGenerated)}</td>
-              <td className={tdR}>{rate(r.casesUnchanged, r.ttxGenerated)}</td>
-              <td className={tdR}>{rate(r.casesChanged, r.ttxGenerated)}</td>
+              <td className={tdR}>{dr('dx_scored', 'scored', fmt(r.scored))}</td>
+              <td className={tdR}>{rated('top5', 'top 5', r.top5, r.scored)}</td>
+              <td className={tdR}>{rated('top3', 'top 3', r.top3, r.scored)}</td>
+              <td className={tdR}>{rated('top1', 'top 1', r.top1, r.scored)}</td>
+              <td className={tdR}>{dr('ttx_generated', 'TTx cases', fmt(r.ttxGenerated))}</td>
+              <td className={tdR}>{rated('ttx_unchanged', 'AI medicine unchanged', r.casesUnchanged, r.ttxGenerated)}</td>
+              <td className={tdR}>{rated('ttx_changed', 'AI medicine changed', r.casesChanged, r.ttxGenerated)}</td>
               {/* #36 same base as Unchanged / Changed: the row's TTx cases */}
-              <td className={tdR}>{r.casesNotPicked !== undefined ? rate(r.casesNotPicked, r.ttxGenerated) : '—'}</td>
-              <td className={tdR}>{r.casesAdded !== undefined ? rate(r.casesAdded, r.ttxGenerated) : '—'}</td>
-              <td className={tdR}>{x ? fmt(x.mismatches) : '—'}</td>
-              <td className={tdR}>{x ? fmt(x.annotated) : '—'}</td>
+              <td className={tdR}>{r.casesNotPicked !== undefined ? rated('ttx_not_used', 'AI medicine not used', r.casesNotPicked, r.ttxGenerated) : '—'}</td>
+              <td className={tdR}>{r.casesAdded !== undefined ? rated('ttx_added', 'medicine added', r.casesAdded, r.ttxGenerated) : '—'}</td>
+              <td className={tdR}>{x ? dr('mismatch', 'mismatches', fmt(x.mismatches), { k: 'any' }) : '—'}</td>
+              <td className={tdR}>{x ? dr('annotated', 'reviewed', fmt(x.annotated)) : '—'}</td>
               <td className={tdR}>{tatCell(tatBy(r.name, 'new'))}</td>
               <td className={tdR}>{tatCell(tatBy(r.name, 'follow_up'))}</td>
             </tr>
