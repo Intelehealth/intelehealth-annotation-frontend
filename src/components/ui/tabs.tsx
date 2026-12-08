@@ -24,6 +24,7 @@ function TabsTrigger({ value, className, children, ...props }: React.HTMLAttribu
   const isActive = ctx?.value === value
   return (
     <button
+      type="button"
       role="tab"
       aria-selected={isActive}
       data-state={isActive ? "active" : "inactive"}
