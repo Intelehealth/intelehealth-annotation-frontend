@@ -164,6 +164,11 @@ export async function exportDashboardExcel(data: DashboardData, meta: { programm
     data.specialties.map((r) => [r.name, r.visits, share(r.top5, r.visits), share(r.top1, r.visits), Number(r.mrr.toFixed(3))]));
 
   // Treatment
+  // AI runs (ih-pm 8 Dec): the run measures stay in the Diagnosis sheet; this sheet holds only the change list.
+  const rs = sheet('AI runs');
+  block(rs, 'AI diagnoses that changed between runs (visits with 2+ AI runs)', [{ header: 'AI diagnosis', width: 40 }, { header: 'Entered' }, { header: 'Dropped' }, { header: 'Moved' }],
+    (ai.runDx ?? []).map((r) => [displayName(r.name), r.entered, r.dropped, r.moved]));
+
   const tx = sheet('Treatment');
   block(tx, 'Type of change (AI medicines kept but changed)', [{ header: 'Change', width: 28 }, { header: 'Medicines' }],
     Object.entries(ai.changeTypes).map(([k, n]) => [CHANGE_LABEL[k as ChangeType] ?? k.replace(/_/g, ' '), n]));
