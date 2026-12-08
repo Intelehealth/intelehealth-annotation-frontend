@@ -230,7 +230,7 @@ export function MismatchQueue({ workspaceId, tab, refreshKey, onCounts, canAnnot
         : k === 'range' ? 'All dates'
         : k === 'discussed' ? `Discussed with clinical team: ${label(DISCUSSED, String(v))}`
         : k === 'images' ? 'Has images'
-        : k === 'flag' ? (v === 'any' ? 'Doctor rejected AI' : `Doctor rejected AI: ${reasonLabel(String(v))}`)
+        : k === 'flag' ? (v === 'any' ? 'Doctor flagged AI' : `Doctor flagged AI: ${reasonLabel(String(v))}`)
         : k === 'model' ? `AI model: ${v}`
         : k === 'doctor' ? `Doctor: ${doctorLabel(String(v))}`
         : k === 'q' ? `Search: “${v}”`
@@ -383,7 +383,7 @@ export function MismatchQueue({ workspaceId, tab, refreshKey, onCounts, canAnnot
                 <Input className="h-9" placeholder="e.g. cetirizine — press Enter" value={med} onChange={(e) => setMed(e.target.value)} onBlur={() => set({ med: med.trim() || undefined })} />
               </form>
             </Labeled>
-            <Labeled label="Doctor rejected the AI">
+            <Labeled label="Doctor flagged the AI">
               <Select opts={[{ value: '', label: 'Any' }, { value: 'any', label: 'Any stated reason' }, ...(facets?.rejectReasons ?? []).map((r) => ({ value: r, label: reasonLabel(r) }))]} value={q.flag} onChange={(v) => set({ flag: v })} />
             </Labeled>
             {(facets?.models.length ?? 0) > 0 && (
