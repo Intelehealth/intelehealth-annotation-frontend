@@ -258,7 +258,7 @@ export async function exportDashboardExcel(data: DashboardData, meta: { programm
   block(an, 'Mismatch type', [{ header: 'Type', width: 28 }, { header: 'Visits' }], [
     ['Diagnosis only', s.mismatch.ddx], ['Treatment only', s.mismatch.ttx], ['Diagnosis and treatment', s.mismatch.both], ['No mismatch', s.mismatch.none],
   ]);
-  block(an, 'Doctor rejected the AI (stated reason)', [{ header: 'Reason', width: 40 }, { header: 'Visits' }], (data.rejections ?? []).map((r) => [r.name, r.count]));
+  block(an, 'Doctor flagged the AI (stated reason)', [{ header: 'Reason', width: 40 }, { header: 'Visits' }], (data.rejections ?? []).map((r) => [r.name, r.count]));
 
   const buf = await wb.xlsx.writeBuffer();
   const url = URL.createObjectURL(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));

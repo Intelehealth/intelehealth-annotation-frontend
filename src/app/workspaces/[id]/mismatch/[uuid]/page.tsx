@@ -244,7 +244,7 @@ export default function MismatchVisitPage() {
             <div data-pane-scroll="ai" className="min-h-0 flex-1 overflow-y-auto px-6 py-5">
               {(a.ddxRejectReason || a.ttxRejectReason) && (
                 <p className="mb-4 rounded-lg border border-[#f0b3ae] bg-[#ffedea] px-4 py-2.5 text-sm text-[#831c1e]">
-                  <b className="font-semibold">Rejected by the doctor:</b>{' '}
+                  <b className="font-semibold">Flagged by the doctor:</b>{' '}
                   {[a.ddxRejectReason && `diagnosis “${a.ddxRejectReason.replace(/_/g, ' ')}”${surface(v.ddx?.aiSurface)}`, a.ttxRejectReason && `treatment “${a.ttxRejectReason.replace(/_/g, ' ')}”${surface(v.ttx?.aiSurface)}`].filter(Boolean).join('; ')}
                   {detailText(v.ddx?.details) && <> · {detailText(v.ddx?.details)}</>}
                 </p>
@@ -404,7 +404,7 @@ function ReadOnlyReview({ r }: { r: Review }) {
   );
 }
 
-// "ttx_medication" -> " (on: ttx medication)": which part of the AI output the doctor rejected.
+// "ttx_medication" -> " (on: ttx medication)": which part of the AI output the doctor flagged.
 const surface = (s?: string | null) => (s ? ` (on: ${s.replace(/_/g, ' ')})` : '');
 // `ddx.details` is free JSON from the app: show text as is, anything else as compact JSON.
 const detailText = (d: unknown) => (d == null || d === '' ? '' : typeof d === 'string' ? d : JSON.stringify(d));
