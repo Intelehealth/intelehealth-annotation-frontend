@@ -264,6 +264,8 @@ function Dumbbell({ data, onTab, population }: { data: DashboardData; onTab: (t:
             const left = vals.length === 2 && v === lo && lo !== hi ? true : vals.length === 2 && lo === hi ? who === 'a' : false;
             return <span className={cn('absolute top-1/2 -translate-y-1/2 whitespace-nowrap text-xs font-semibold tabular-nums', left ? '-translate-x-full pr-2.5' : 'pl-2.5')} style={{ left: `${v}%` }}>{Math.round(v)}</span>;
           };
+          // Within ~1.5 pts the dots overlap at any width: treat as a tie so the ring paints on top.
+          const tie = r.paed !== null && r.adult !== null && Math.abs(r.paed - r.adult) < 1.5;
           const title = `${r.label}: paediatric ${r.paed === null ? '—' : `${r.paed.toFixed(1)}%`} (n ${fmt(r.paedN)}) · adult ${r.adult === null ? '—' : `${r.adult.toFixed(1)}%`} (n ${fmt(r.adultN)})`;
           return (
             <button key={r.key} type="button" onClick={() => onTab(r.tab)} title={title} aria-label={title}
@@ -273,9 +275,9 @@ function Dumbbell({ data, onTab, population }: { data: DashboardData; onTab: (t:
                 <span className="absolute inset-x-0 top-1/2 border-t border-dashed border-rule" />
                 {vals.length === 2 && <span className="absolute top-1/2 h-0.5 -translate-y-1/2 bg-control" style={{ left: `${lo}%`, width: `${hi - lo}%` }} />}
                 {/* On a tie the hollow adult ring is painted over the filled dot so both stay visible. */}
-                {r.paed !== null && r.paed === r.adult && <span className="absolute top-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full bg-data" style={{ left: `${r.paed}%` }} />}
-                {r.adult !== null && <span className={cn('absolute top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-foreground', r.paed === r.adult ? 'h-4 w-4 bg-transparent' : 'h-3 w-3 bg-surface')} style={{ left: `${r.adult}%` }} />}
-                {r.paed !== null && r.paed !== r.adult && <span className="absolute top-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full bg-data" style={{ left: `${r.paed}%` }} />}
+                {tie && <span className="absolute top-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full bg-data" style={{ left: `${r.paed}%` }} />}
+                {r.adult !== null && <span className={cn('absolute top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-foreground', tie ? 'h-4 w-4 bg-transparent' : 'h-3 w-3 bg-surface')} style={{ left: `${r.adult}%` }} />}
+                {r.paed !== null && !tie && <span className="absolute top-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full bg-data" style={{ left: `${r.paed}%` }} />}
                 {lab(r.paed, 'p')}{lab(r.adult, 'a')}
               </span>
             </button>
