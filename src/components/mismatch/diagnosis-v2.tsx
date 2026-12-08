@@ -76,11 +76,11 @@ export function MoreItem({ id, title, children }: { id: string; title: ReactNode
   );
 }
 
-export const Card = ({ title, right, children, className, labelId }: { title: ReactNode; right?: ReactNode; children: ReactNode; className?: string; labelId?: string }) => (
+export const Card = ({ title, right, rightBelow, children, className, labelId }: { title: ReactNode; right?: ReactNode; rightBelow?: boolean; children: ReactNode; className?: string; labelId?: string }) => (
   <section aria-labelledby={labelId} className={cn('min-w-0 rounded-lg border border-border bg-surface p-5 @max-[720px]:p-4', className)}>
     <div className="mb-3.5 flex flex-wrap items-center gap-x-3 gap-y-2">
       <h2 id={labelId} className="text-[15px] font-semibold">{title}</h2>
-      {right && <div className="ml-auto flex min-w-0 flex-wrap items-center gap-2">{right}</div>}
+      {right && <div className={cn('ml-auto flex min-w-0 flex-wrap items-center gap-2', rightBelow && '@max-[720px]:ml-0 @max-[720px]:basis-full')}>{right}</div>}
     </div>
     {children}
   </section>
@@ -195,6 +195,7 @@ function Headline({ data, prev, prevLabel }: { data: DashboardData; prev: Dashbo
   );
   return (
     <Card labelId="h-hl" title="Doctor's diagnosis in the AI list"
+      rightBelow
       right={<span className="text-xs text-muted-foreground tabular-nums"><Drill spec={{ m: 'dx_scored' }} label="Visits with an AI list">{fmt(s)}</Drill> visits with an AI list{vs ? ` · ${vs}` : ''}</span>}>
       <div className="grid grid-cols-[auto_auto] items-end justify-start gap-x-12 gap-y-2 @max-[720px]:grid-cols-2 @max-[720px]:gap-x-4">
         {kpi("AI's #1 = doctor's Dx", h.top1, 'top1', p ? was(p.top1, p.dxScored) : null, true)}

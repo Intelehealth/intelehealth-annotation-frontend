@@ -235,6 +235,7 @@ export type ReviewInput = Pick<Review, 'ddxVerdict' | 'ddxReason' | 'correctDiag
 export interface DoctorFlagStats {
   visits: number; flags: number; ddx: number; ttx: number; withText: number;
   byReason: { kind: 'ddx' | 'ttx'; reason: string; count: number }[];
+  byReasonAll?: { reason: string; count: number }[];
   bySurface: { kind: 'ddx' | 'ttx'; surface: string; count: number }[];
   byDay: { date: string; ddx: number; ttx: number; visits: number }[];
   byDoctor: { doctor: string; ddx: number; ttx: number; visits: number }[];
