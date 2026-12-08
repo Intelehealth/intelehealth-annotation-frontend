@@ -301,8 +301,8 @@ export function OverviewTab({ data, prev, prevLabel, onTab, annotationOpen, popu
 }) {
   const h = data.ai.headline.all;
   const p = prev?.ai.headline.all ?? null;
-  const top1 = rate(h.top1, h.dxScored);
-  const top1Was = p ? rate(p.top1, p.dxScored) : null;
+  const top5 = rate(h.top5, h.dxScored);
+  const top5Was = p ? rate(p.top5, p.dxScored) : null;
   const kept = rate(h.casesUnchanged, h.ttxGenerated);
   const tat = data.tat?.all.totalMedian ?? null;
   const tatWas = prev?.tat?.all.totalMedian ?? null;
@@ -322,9 +322,9 @@ export function OverviewTab({ data, prev, prevLabel, onTab, annotationOpen, popu
           {prevLabel && <span className="text-xs text-muted-foreground">{prevLabel}</span>}
         </div>
         <div className="grid grid-cols-4 gap-4 @max-[960px]:grid-cols-2 @max-[720px]:gap-3">
-          <Tile title="AI #1 matched" number={top1 === null ? '—' : top1.toFixed(1)} unit={top1 === null ? undefined : '%'} onOpen={() => onTab('diagnosis')}
-            pill={<DeltaPill d={top1 !== null && top1Was !== null ? top1 - top1Was : null} unit="pts" better="up" />}>
-            <Spark kind="pct" label="AI #1 matched" fmtV={(v) => `${v.toFixed(1)}%`} rows={byDay.map((d) => ({ date: d.name, n: d.scored, v: rate(d.top1, d.scored) }))} />
+          <Tile title="In AI top 5" number={top5 === null ? '—' : top5.toFixed(1)} unit={top5 === null ? undefined : '%'} onOpen={() => onTab('diagnosis')}
+            pill={<DeltaPill d={top5 !== null && top5Was !== null ? top5 - top5Was : null} unit="pts" better="up" />}>
+            <Spark kind="pct" label="In AI top 5" fmtV={(v) => `${v.toFixed(1)}%`} rows={byDay.map((d) => ({ date: d.name, n: d.scored, v: rate(d.top5, d.scored) }))} />
           </Tile>
           <Tile title="Medicine kept" number={kept === null ? '—' : kept.toFixed(1)} unit={kept === null ? undefined : '%'} onOpen={() => onTab('treatment')}
             pill={<Pill tone="none">Not compared</Pill>}>
