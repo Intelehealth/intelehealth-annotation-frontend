@@ -1,4 +1,5 @@
 import { jsonApi } from '@/lib/api';
+import type { AiRun, PickedDx } from '@/lib/ai-runs';
 
 // Mirrors backend src/mismatch. NAS and TURN each have a workspace whose
 // visits are synced from OpenMRS (ES GraphQL) in the background; a visit is a
@@ -113,7 +114,7 @@ export interface ReportsPage {
 }
 export interface Facets { specialties: string[]; models: string[]; doctors: string[]; rejectReasons: string[]; reviewers: { _id: string; name: string }[] }
 
-export interface AiDiagnosis { diagnosis: string; rank: string | null; likelihood?: string | null; aiAssisted?: string | null; rationale?: unknown }
+export interface AiDiagnosis { diagnosis: string; rank: string | null; likelihood?: string | null; aiAssisted?: string | null; rationale?: unknown; run?: number | null; pickedRank?: string | null; pickedRun?: number | null }
 export interface AiMedication {
   medication: string; confidence?: string | null; dosage?: string | null; frequency?: string | null;
   duration?: string | null; durationUnits?: string | null; instructions?: string | null; aiAssisted?: string | null; rationale?: unknown;
@@ -205,7 +206,8 @@ export interface VisitDetail {
   vitals?: Record<string, number | string | null>;
   visitNote?: Record<string, string | null>;
   images: string[];
-  ddx?: { diagnoses: AiDiagnosis[]; conclusion?: string | null; furtherQuestions?: string[]; reason?: string | null; aiSurface?: string | null; details?: unknown } | null;
+  /** runs: every AI run (null on visits before 6 Dec 2026, [] when the AI did not run); picked: the doctor's saved list. */
+  ddx?: { diagnoses: AiDiagnosis[]; runs?: AiRun[] | null; picked?: PickedDx[] | null; conclusion?: string | null; furtherQuestions?: string[]; reason?: string | null; aiSurface?: string | null; details?: unknown } | null;
   ttx?: { medications: AiMedication[]; planRationale?: string | null; reason?: string | null; aiSurface?: string | null } | null;
   langfuse?: { model?: string; engine?: string; latency?: number; totalTokens?: number | null; success?: unknown; name?: string } | null;
   notes: { chiefComplaint: string; physicalExamination: string; patientMedicalHistory: string; familyHistory: string };
