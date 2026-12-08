@@ -185,11 +185,14 @@ export function MatchTable({ ranked, matchOf, equivalent, doctorOnly, why }: {
         return (
           <div key={`${d.rank}-${d.diagnosis}`} className={cn('border-b last:border-b-0', T.line, tint)} role="row">
             <div className="grid grid-cols-[minmax(0,1fr)_40px] sm:grid-cols-[minmax(0,1.1fr)_40px_minmax(0,1fr)]">
-              <div className={cn(cell, 'gap-2', m || eq ? T.ink : T.dim)}>
-                <span className={cn('w-6 text-xs', T.ink3)}>{d.rank === null ? '–' : `#${d.rank}`}</span>
-                <span className={m || eq ? 'font-[650]' : ''}>{displayName(d.diagnosis)}</span>
-                <Likelihood label={d.likelihood} />
-                <button type="button" onClick={() => setOpen(open === d.diagnosis ? null : d.diagnosis)} className="text-xs font-medium text-[#1d5fbf] hover:underline">why</button>
+              <div className={cn(cell, 'flex-wrap gap-x-2 gap-y-1', m || eq ? T.ink : T.dim)}>
+                <span className={cn('w-6 shrink-0 text-xs', T.ink3)}>{d.rank === null ? '–' : `#${d.rank}`}</span>
+                <span className={cn('min-w-[8rem] flex-1 break-words', m || eq ? 'font-[650]' : '')}>{displayName(d.diagnosis)}</span>
+                {/* Likelihood + why stay together; on a narrow pane they drop under the name instead of overlapping it. */}
+                <span className="ml-auto inline-flex shrink-0 items-center gap-2">
+                  <Likelihood label={d.likelihood} />
+                  <button type="button" onClick={() => setOpen(open === d.diagnosis ? null : d.diagnosis)} className="text-xs font-medium text-[#1d5fbf] hover:underline">why</button>
+                </span>
               </div>
               <div className={cn(cell, 'justify-center')}>
                 {m ? <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[#1d5fbf] text-sm font-bold text-white">=</span>

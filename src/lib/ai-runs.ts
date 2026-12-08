@@ -14,10 +14,12 @@ export type PickKind = 'Y' | 'M' | 'N' | 'name';
 const key = (s: string) => s.trim().toLowerCase();
 const num = (x: unknown): number | null => (x === null || x === undefined || x === '' || !Number.isFinite(Number(x)) ? null : Number(x));
 
-/** Same diagnoses: the same names (case-insensitive, trimmed), in the same order, with the same likelihood words. */
+/** Same list: the same names (case-insensitive, trimmed) in the same order. */
+export const sameList = (a: AiRun, b: AiRun) =>
+  a.diagnoses.length === b.diagnoses.length && a.diagnoses.every((d, i) => key(d.diagnosis) === key(b.diagnoses[i].diagnosis));
+/** Same diagnoses: the same list with the same likelihood words. */
 export const sameDx = (a: AiRun, b: AiRun) =>
-  a.diagnoses.length === b.diagnoses.length &&
-  a.diagnoses.every((d, i) => key(d.diagnosis) === key(b.diagnoses[i].diagnosis) && (d.likelihood ?? '') === (b.diagnoses[i].likelihood ?? ''));
+  sameList(a, b) && a.diagnoses.every((d, i) => (d.likelihood ?? '') === (b.diagnoses[i].likelihood ?? ''));
 
 /** Same follow-up questions, in the same order. */
 export const sameQ = (a: AiRun, b: AiRun) => {
@@ -25,14 +27,15 @@ export const sameQ = (a: AiRun, b: AiRun) => {
   return x.length === y.length && x.every((q, i) => key(q) === key(y[i]));
 };
 
-export interface RunGroup { runs: number[]; run: AiRun; changed: boolean }
+/** changed: 'list' = names or order differ from the previous group; 'likelihood' = only likelihood words differ. */
+export interface RunGroup { runs: number[]; run: AiRun; changed: false | 'list' | 'likelihood' }
 
 /** Consecutive runs with the same value merge into one group ("Runs 1–4"). */
 function groupBy(runs: AiRun[], same: (a: AiRun, b: AiRun) => boolean): RunGroup[] {
   const out: RunGroup[] = [];
   for (const r of runs) {
     const last = out[out.length - 1];
-    if (last && same(last.run, r)) { last.runs.push(r.run); last.run = r; } else out.push({ runs: [r.run], run: r, changed: out.length > 0 });
+    if (last && same(last.run, r)) { last.runs.push(r.run); last.run = r; } else out.push({ runs: [r.run], run: r, changed: !last ? false : sameList(last.run, r) ? 'likelihood' : 'list' });
   }
   return out;
 }
@@ -130,11 +133,13 @@ export function glancePills(runs: AiRun[], items: DoctorItem[]): Pill[] {
   const out: Pill[] = [];
   if (n >= 1) out.push({ text: `${n} AI run${n === 1 ? '' : 's'}`, tone: 'neutral', icon: 'layers' });
   if (n >= 2) {
-    const dxChange = runs.findIndex((r, i) => i > 0 && !sameDx(runs[i - 1], r));
+    const listChange = runs.findIndex((r, i) => i > 0 && !sameList(runs[i - 1], r));
+    const lkChange = runs.findIndex((r, i) => i > 0 && sameList(runs[i - 1], r) && !sameDx(runs[i - 1], r));
     const qChange = runs.findIndex((r, i) => i > 0 && !sameQ(runs[i - 1], r));
-    if (dxChange < 0 && qChange < 0) out.push({ text: `All ${n} identical`, tone: 'neutral' });
-    else if (dxChange < 0) out.push({ text: `Same diagnoses in all ${n}`, tone: 'neutral' });
-    if (dxChange >= 0) out.push({ text: `Diagnoses changed in run ${runs[dxChange].run}`, tone: 'warn' });
+    if (listChange < 0 && lkChange < 0 && qChange < 0) out.push({ text: `All ${n} identical`, tone: 'neutral' });
+    else if (listChange < 0) out.push({ text: `Same diagnoses in all ${n}`, tone: 'neutral' });
+    if (listChange >= 0) out.push({ text: `Diagnoses changed in run ${runs[listChange].run}`, tone: 'warn' });
+    if (lkChange >= 0) out.push({ text: `Likelihood changed in run ${runs[lkChange].run}`, tone: 'neutral' });
     if (qChange >= 0) out.push({ text: `Questions changed in run ${runs[qChange].run}`, tone: 'warn' });
   }
   const picks = items.filter((i) => i.kind === 'Y' || i.kind === 'M');

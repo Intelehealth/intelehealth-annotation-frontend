@@ -114,7 +114,8 @@ export function AiRuns({ runs: raw, picked, flat }: { runs: AiRun[]; picked: Pic
             <div key={g.runs[0]} className={cn('px-0.5 py-2 text-center leading-tight', groups.length > 2 && 'text-[10.5px]')} role="columnheader">
               {groupLabel(g)}
               {g.runs.length > 1 && <span className={cn('block font-normal', T.ink3)}>identical</span>}
-              {g.changed && <span className={cn('block font-semibold', T.attnInk)}>changed</span>}
+              {g.changed === 'list' && <span className={cn('block font-semibold', T.attnInk)}>changed</span>}
+              {g.changed === 'likelihood' && <span className={cn('block font-normal', T.ink3)}>likelihood</span>}
             </div>
           ))}
         </div>

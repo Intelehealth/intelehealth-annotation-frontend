@@ -28,7 +28,7 @@ describe('AI runs view', () => {
     expect(items.map((i) => [i.name, i.kind, i.run, i.rank])).toEqual([['A', 'Y', 1, 1], ['D', 'M', 2, 2], ['Shoulder strain', 'N', null, null]]);
     expect(glancePills(runs, items).map((p) => p.text)).toEqual(['2 AI runs', 'Diagnoses changed in run 2', 'Questions changed in run 2', '2 picked from AI (runs 1 & 2)', '1 typed, not from AI']);
     const g = dxGroups(runs);
-    expect(g.map((x) => [groupLabel(x), x.changed])).toEqual([['Run 1', false], ['Run 2', true]]);
+    expect(g.map((x) => [groupLabel(x), x.changed])).toEqual([['Run 1', false], ['Run 2', 'list']]);
     const m = matrix(g, items);
     expect(m.map((r) => r.name)).toEqual(['A', 'B', 'C', 'D', 'E', 'F']);
     const row = (n: string) => m.find((r) => r.name === n)!;
@@ -46,8 +46,10 @@ describe('AI runs view', () => {
   it('same diagnoses, different questions; likelihood change counts as a diagnosis change', () => {
     const a = [run(1, L, ['x']), run(2, L, ['y'])];
     expect(glancePills(a, []).map((p) => p.text).slice(0, 3)).toEqual(['2 AI runs', 'Same diagnoses in all 2', 'Questions changed in run 2']);
+    // V38370: only a likelihood word changed: its own column, but not "Diagnoses changed".
     const b = [run(1, L), run(2, L, ['q1'], ['Low'])];
-    expect(dxGroups(b)).toHaveLength(2);
+    expect(dxGroups(b).map((g) => g.changed)).toEqual([false, 'likelihood']);
+    expect(glancePills(b, []).map((p) => p.text)).toEqual(['2 AI runs', 'Same diagnoses in all 2', 'Likelihood changed in run 2']);
   });
 
   it('typed with the same name as an AI suggestion is "name", never 99; fallback reads flattened items', () => {
