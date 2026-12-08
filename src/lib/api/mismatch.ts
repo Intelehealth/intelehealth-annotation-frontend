@@ -1,4 +1,5 @@
 import { jsonApi } from '@/lib/api';
+import type { AiRun, PickedDx } from '@/lib/ai-runs';
 
 // Mirrors backend src/mismatch. NAS and TURN each have a workspace whose
 // visits are synced from OpenMRS (ES GraphQL) in the background; a visit is a
@@ -48,6 +49,8 @@ export interface QueueItem {
   doctorResponded?: boolean;
   /** AI suggestions whose rank was lost to the gateway merge. */
   rankLost?: number;
+  /** Picks from run 2+, with where that name sat in run 1. */
+  laterPicks?: { diagnosis: string; pickedRun: number; pickedRank: number | null; run1Rank: number | null; status: 'same_rank' | 'moved' | 'new' }[];
   doctorDx: string[]; highlights: Highlight[];
   ttx: { exact: number; modified: number; ignored: number; added: number } | null;
   review: {
@@ -113,13 +116,14 @@ export interface ReportsPage {
 }
 export interface Facets { specialties: string[]; models: string[]; doctors: string[]; rejectReasons: string[]; reviewers: { _id: string; name: string }[] }
 
-export interface AiDiagnosis { diagnosis: string; rank: string | null; likelihood?: string | null; aiAssisted?: string | null; rationale?: unknown }
+export interface AiDiagnosis { diagnosis: string; rank: string | null; likelihood?: string | null; aiAssisted?: string | null; rationale?: unknown; run?: number | null; pickedRank?: string | null; pickedRun?: number | null }
 export interface AiMedication {
   medication: string; confidence?: string | null; dosage?: string | null; frequency?: string | null;
   duration?: string | null; durationUnits?: string | null; instructions?: string | null; aiAssisted?: string | null; rationale?: unknown;
 }
 
-export interface RankedDx { diagnosis: string; rank: number; likelihood?: string | null; picked: 'clicked' | 'name' | null }
+/** rank = place in the latest AI list (null: a pick the latest run no longer lists); pickedRank / pickedRun = where the doctor picked it (top-k). */
+export interface RankedDx { diagnosis: string; rank: number | null; likelihood?: string | null; picked: 'clicked' | 'name' | null; run?: number | null; pickedRank?: number | null; pickedRun?: number | null }
 
 export interface VisitAnalysis {
   ddxAvailable: boolean; ddxRanked: RankedDx[]; ddxPickedBy: 'clicked' | 'name' | null; followUpOnly: boolean;
@@ -204,7 +208,8 @@ export interface VisitDetail {
   vitals?: Record<string, number | string | null>;
   visitNote?: Record<string, string | null>;
   images: string[];
-  ddx?: { diagnoses: AiDiagnosis[]; conclusion?: string | null; furtherQuestions?: string[]; reason?: string | null; aiSurface?: string | null; details?: unknown } | null;
+  /** runs: every AI run (null on visits before 6 Dec 2026, [] when the AI did not run); picked: the doctor's saved list. */
+  ddx?: { diagnoses: AiDiagnosis[]; runs?: AiRun[] | null; picked?: PickedDx[] | null; conclusion?: string | null; furtherQuestions?: string[]; reason?: string | null; aiSurface?: string | null; details?: unknown } | null;
   ttx?: { medications: AiMedication[]; planRationale?: string | null; reason?: string | null; aiSurface?: string | null } | null;
   langfuse?: { model?: string; engine?: string; latency?: number; totalTokens?: number | null; success?: unknown; name?: string } | null;
   notes: { chiefComplaint: string; physicalExamination: string; patientMedicalHistory: string; familyHistory: string };
@@ -226,7 +231,18 @@ export interface VisitDetail {
 
 export type ReviewInput = Pick<Review, 'ddxVerdict' | 'ddxReason' | 'correctDiagnosis' | 'ttxVerdict' | 'ttxReason' | 'correctTreatment' | 'comment' | 'followUp' | 'equivReason' | 'equivReasonText'>;
 
+/** #14 Flagged by doctors: issues a doctor raised in the EMR (backend doctor-flags.ts). TTx flags carry no note yet. */
+export interface DoctorFlagStats {
+  visits: number; flags: number; ddx: number; ttx: number; withText: number;
+  byReason: { kind: 'ddx' | 'ttx'; reason: string; count: number }[];
+  byReasonAll?: { reason: string; count: number }[];
+  bySurface: { kind: 'ddx' | 'ttx'; surface: string; count: number }[];
+  byDay: { date: string; ddx: number; ttx: number; visits: number }[];
+  byDoctor: { doctor: string; ddx: number; ttx: number; visits: number }[];
+  list: { uuid: string; visitId: number | string | null; date: string | null; doctor: string; kind: 'ddx' | 'ttx'; reason: string; surface: string | null; text: string | null }[];
+}
 export interface DashboardData {
+  doctorFlags?: DoctorFlagStats;
   source: MismatchSource; from: string | null; to: string | null;
   /** #18: false = a signed-in dashboard viewer outside the workspace (no annotator names, no workspace links). */
   member?: boolean;
@@ -277,6 +293,7 @@ export interface AiHeadline {
   dxEquivalentNotPicked: number;
   /** #17 case patterns (backend src/mismatch/case-patterns.ts). */
   patterns?: CasePatterns;
+  runs?: RunCounts;
 }
 export const PATTERN_KEYS = [
   'dxScored', 'dxOnlyAi', 'dxAiPlusOwn', 'dxOnlyOwn', 'dxNone',
@@ -289,7 +306,14 @@ export type PatternKey = (typeof PATTERN_KEYS)[number];
 export type CasePatterns = Record<PatternKey, number>;
 /** #18: AI Dashboard programme switcher entry (every signed-in user). */
 export interface DashboardProgramme { _id: string; name: string; icon?: string; source: MismatchSource; member: boolean }
-export interface DxAgg { name: string; visits: number; scored: number; picked: number; top1: number; top3: number; top5: number; addedNonAi: number; equivalent: number }
+/**
+ * Run measures (backend ai-metrics RUN_KEYS), over scored visits with stored AI runs (since 6 Dec 2026): runTop* = top-k at the
+ * place the doctor saw (pickedRank) on that base; run1Top* = a picked diagnosis was in run 1's top k; multiRun = 2+ runs;
+ * listChanged = names or order changed between runs, split into newDxRun (a new diagnosis entered a later run) and orderOnly.
+ * Optional: older backends do not send them.
+ */
+export interface RunCounts { runScored: number; runTop1: number; runTop3: number; runTop5: number; run1Top1: number; run1Top3: number; run1Top5: number; multiRun: number; listChanged: number; newDxRun?: number; orderOnly?: number; pickedLater?: number }
+export interface DxAgg extends Partial<RunCounts> { name: string; visits: number; scored: number; picked: number; top1: number; top3: number; top5: number; addedNonAi: number; equivalent: number }
 export type ChangeType = 'dose' | 'frequency' | 'duration' | 'instructions' | 'not_in_prescription' | 'no_visible_difference';
 export interface AiMetrics {
   headline: { all: AiHeadline; paediatric: AiHeadline; adult: AiHeadline; paediatricMaxAge: number; includeFollowUps: boolean };
@@ -310,6 +334,8 @@ export interface AiMetrics {
   addedMedicines: { name: string; count: number; paediatric: number; dose: string | null; frequency: string | null; duration: string | null }[];
   /** #29 the doctor's own diagnoses (not from the AI list), most common first. */
   addedDiagnoses?: { name: string; count: number }[];
+  /** Run change per AI diagnosis, over scored visits with 2+ runs (visits where it entered / dropped / moved). */
+  runDx?: { name: string; entered: number; dropped: number; moved: number }[];
   orders: Record<'investigations' | 'advice' | 'referrals', { name: string; count: number }[]>;
   /** D3 pairs table (overruled = annotators answered "Not the same condition"), per-rule totals and reason counts. */
   equivalent: {

@@ -1,10 +1,13 @@
 'use client';
 
-import { ReactNode, useEffect, useMemo, useState } from 'react';
+import { Fragment, ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from 'recharts';
-import { ChevronDown, ChevronUp, Download, Info, Loader2 } from 'lucide-react';
+import { ChevronDown, ChevronUp, Download, Flag, Loader2, SlidersHorizontal } from 'lucide-react';
+import Link from 'next/link';
+import { Select, SelectContent, SelectItem, SelectTrigger } from '@/components/ui/select';
+import { Sheet, SheetContent, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 import { Empty, Section } from '@/components/dashboard/kpi';
 import { pct } from '@/components/dashboard/format';
 import { friendlyError } from '@/components/mismatch/shared';
@@ -12,14 +15,17 @@ import {
   doctorLabel, EQUIV_REASON_LABEL, mismatchAPI, PLAN_TYPE_LABEL, RULE_LABEL, type ChangeType, type DashboardData, type DxAgg, type TatRow,
 } from '@/lib/api/mismatch';
 import { cn } from '@/lib/utils';
-import { DiagnosisPatterns, DoctorProgress } from './insights';
+import { diagnosisPatternParts, DoctorProgress } from './insights';
+import { Card, DiagnosisTabV2, Seg } from './diagnosis-v2';
 import { exportDashboardExcel } from './export-excel';
 import { OverviewTab } from './overview';
+import { PaedTable } from './paed-table';
+import { periods as trendPeriods, Trend } from './trend-svg';
 import { CasePatternsSection } from './case-patterns';
 import { earlierRanges, presetRange } from '@/lib/period-range';
 import { MIN_DOCTOR_N } from '@/lib/dashboard-tables';
 import { adviceEnglish, displayName } from '@/lib/format-display';
-import { CHANGE_LABEL } from '@/lib/dashboard-labels';
+import { CHANGE_LABEL, LABEL } from '@/lib/dashboard-labels';
 import { bucketRows, type Grain } from '@/lib/trend-grain';
 import { rate, TableSearch, useRowFilter } from './shared';
 import { Drill, DrillProvider } from './drill-link';
@@ -40,7 +46,7 @@ const PERIODS: { key: string; label: string; range: () => [string | undefined, s
 ].map((p) => ({ ...p, range: () => presetRange(p.key) }));
 
 // D1 period control: these four are pills; the other presets live in the "More periods" select.
-const QUICK = ['today', '7', '30', 'month'];
+const QUICK = ['today', 'week', '7', '30'];
 /** P7: the dashboard opens on Last 7 days. */
 const DEFAULT_PERIOD = '7';
 const fmtDay = (ymdStr: string) => new Date(`${ymdStr}T00:00:00Z`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'UTC' });
@@ -57,7 +63,7 @@ const TABS = [
   { key: 'diagnosis', label: 'Diagnosis' },
   { key: 'treatment', label: 'Treatment' },
   { key: 'doctors', label: 'Doctors' },
-  { key: 'tat', label: 'Turnaround time' },
+  { key: 'tat', label: 'Turnaround' },
   { key: 'orders', label: 'Tests, advice & referrals' },
   { key: 'annotation', label: 'Annotation' },
 ] as const;
@@ -73,7 +79,10 @@ const pctOf = (n: number, d: number) => (d ? pct(rate(n, d), 1) : '—');
  * AI Use dashboard: the metric set agreed with the Chief of AI, by period,
  * population and section. Lives only at /ai-dashboard.
  */
-export function MismatchDashboard({ workspaceId, programme = '', canExport = false }: { workspaceId: string; programme?: string; /** ACL1: admins and reviewers only. */ canExport?: boolean }) {
+export function MismatchDashboard({ workspaceId, programme = '', canExport = false, header }: {
+  workspaceId: string; programme?: string; /** ACL1: admins and reviewers only. */ canExport?: boolean;
+  /** v2 A1: title, programme switch and the mismatches link, in the dashboard's header row. */ header?: ReactNode;
+}) {
   const [period, setPeriod] = useState(DEFAULT_PERIOD);
   const [custom, setCustom] = useState<{ from?: string; to?: string }>({});
   const [population, setPopulation] = useState('');
@@ -138,95 +147,110 @@ export function MismatchDashboard({ workspaceId, programme = '', canExport = fal
   const drillMaker = data?.member
     ? (spec: DrillSpec, label: string) => drillHref({ workspaceId, from, to, population: population || undefined, followUps, dxMatch }, spec, label)
     : null;
+  const doExport = async () => {
+    if (!data) return;
+    setExporting(true);
+    try {
+      await exportDashboardExcel(data, {
+        programme: programme || 'Programme',
+        period: period === 'custom' || from || to ? `${from ?? 'start'} to ${to ?? 'today'}` : 'All time',
+        patients: POPULATIONS.find((p) => p.key === population)?.label ?? 'All patients',
+        followUps: data.ai.headline.includeFollowUps ? 'Follow-ups included' : 'Follow-ups excluded',
+        written: dxMatch === 'assisted',
+        grain,
+        dxMatch: dxMatch === 'assisted' ? 'Clicked + written by doctor (same or equivalent)' : 'Clicked by doctor',
+      });
+    } catch (e) {
+      setError(friendlyError(e, 'Could not export to Excel'));
+    } finally {
+      setExporting(false);
+    }
+  };
+  const periodName = period === 'custom' ? 'Custom range' : PERIODS.find((p) => p.key === period)?.label ?? '';
+  const rangeText = from || to ? `${from ? fmtDay(from) : '…'} – ${to ? fmtDay(to) : '…'}` : 'All time';
+  const meta = data ? [
+    rangeText, `${fmt(data.summary.visits)} visits`, `${fmt(data.ai.headline.all.dxScored)} with an AI list`,
+    `${fmt(data.ai.followUpVisits ?? data.ai.followUpVisitsExcluded)} follow-ups ${data.ai.headline.includeFollowUps ? 'included' : 'excluded'}`,
+    ...(data.ai.noResponseExcluded ? [`${fmt(data.ai.noResponseExcluded)} without a doctor response excluded`] : []),
+  ].join(' · ') : rangeText;
+  const filterSummary = [POPULATIONS.find((p) => p.key === population)?.label ?? 'All patients', followUps === 'include' ? 'follow-ups included' : 'follow-ups excluded', dxMatch === 'assisted' ? '+ written by doctor' : 'clicked by doctor'].join(' · ');
+  const exportBtn = (cls?: string) => canExport && (
+    <button type="button" disabled={!data || loading || exporting} onClick={doExport}
+      className={cn('inline-flex min-h-[34px] shrink-0 items-center justify-center gap-1.5 rounded-md border border-border bg-surface px-2.5 text-[13px] font-medium text-foreground hover:bg-raised disabled:opacity-50', cls)}>
+      {exporting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />} Export to Excel
+    </button>
+  );
+  const customInputs = period === 'custom' && (
+    <span className="inline-flex flex-wrap items-center gap-1.5 text-xs">
+      <input type="date" aria-label="From" className="h-8 rounded-md border border-border bg-surface px-2" value={custom.from ?? ''} onChange={(e) => setCustom((c) => ({ ...c, from: e.target.value || undefined }))} />
+      <span className="text-muted-foreground">to</span>
+      <input type="date" aria-label="To" className="h-8 rounded-md border border-border bg-surface px-2" value={custom.to ?? ''} onChange={(e) => setCustom((c) => ({ ...c, to: e.target.value || undefined }))} />
+    </span>
+  );
+  const quick = PERIODS.filter((p) => QUICK.includes(p.key)).map((p) => ({ key: p.key, label: p.label }));
+  const morePeriods = [...PERIODS.filter((p) => !QUICK.includes(p.key)).map((p) => ({ key: p.key, label: p.label })), { key: 'custom', label: 'Custom range' }];
+  const popOptions = POPULATIONS.map((p) => ({ key: p.key || 'all', label: p.label }));
+  const fuOptions = [{ key: 'exclude', label: 'Excluded' }, { key: 'include', label: 'Included' }];
+  const dxOptions = [{ key: 'clicked', label: 'Clicked by doctor' }, { key: 'assisted', label: '+ Written by doctor' }];
   return (
     <DrillProvider value={drillMaker}>
     <WrittenViewProvider value={dxMatch === 'assisted'}>
-    <div className="space-y-5">
-      <div className="rounded-xl border bg-white shadow-sm">
-        <div className="flex flex-wrap items-center gap-1.5 border-b px-4 py-3">
-          <span className="mr-1 text-xs font-semibold text-slate-500">Period</span>
-          {/* 4 quick pills + "More periods" (all 10 presets kept). */}
-          {PERIODS.filter((p) => QUICK.includes(p.key)).map((p) => (
-            <Pill key={p.key} active={period === p.key} onClick={() => setPeriod(p.key)}>{p.label}</Pill>
-          ))}
-          <select aria-label="More periods" value={QUICK.includes(period) ? '' : period} onChange={(e) => e.target.value && setPeriod(e.target.value)}
-            className={cn('h-8 rounded-md border px-2 text-xs', !QUICK.includes(period) && 'border-blue-900 font-medium text-blue-900')}>
-            <option value="">More periods</option>
-            {PERIODS.filter((p) => !QUICK.includes(p.key)).map((p) => <option key={p.key} value={p.key}>{p.label}</option>)}
-            <option value="custom">Custom range</option>
-          </select>
-          {period === 'custom' && (
-            <span className="ml-1 inline-flex items-center gap-1.5 text-xs">
-              <input type="date" className="h-8 rounded-md border px-2" value={custom.from ?? ''} onChange={(e) => setCustom((c) => ({ ...c, from: e.target.value || undefined }))} />
-              <span className="text-slate-400">to</span>
-              <input type="date" className="h-8 rounded-md border px-2" value={custom.to ?? ''} onChange={(e) => setCustom((c) => ({ ...c, to: e.target.value || undefined }))} />
-            </span>
-          )}
-        </div>
-        <div className="flex flex-wrap items-center gap-x-6 gap-y-2 px-4 py-2.5">
-          <Segmented label="Patients" value={population} onChange={setPopulation} options={POPULATIONS} />
-          <Segmented label="Follow-ups" value={followUps} onChange={(v) => setFollowUps(v as 'exclude' | 'include')}
-            options={[{ key: 'exclude', label: 'Excluded' }, { key: 'include', label: 'Included' }]} />
-          <Segmented label="AI diagnosis" value={dxMatch} onChange={(v) => setDxMatch(v as 'clicked' | 'assisted')}
-            options={[{ key: 'clicked', label: 'Clicked by doctor' }, { key: 'assisted', label: '+ Written by doctor' }]} />
-          <Segmented label="Trend by" value={grain} onChange={(v) => setGrain(v as Grain)} options={[{ key: 'day', label: 'Day' }, { key: 'week', label: 'Week' }, { key: 'month', label: 'Month' }]} />
-          <span className="ml-auto text-xs text-slate-500">
-            {from || to ? `${from ?? '…'} → ${to ?? '…'}` : 'All time'}
-            {data && ` · ${fmt(data.summary.visits)} visits · ${fmt(data.ai.headline.all.dxScored)} scored by AI · ${fmt(data.ai.followUpVisits ?? data.ai.followUpVisitsExcluded)} follow-ups ${data.ai.headline.includeFollowUps ? 'included' : 'excluded'}${data.ai.noResponseExcluded ? ` · ${fmt(data.ai.noResponseExcluded)} without a doctor response excluded` : ''}`}
-            {loading && data && ' · updating…'}
-          </span>
-          {canExport && <button
-            disabled={!data || loading || exporting}
-            onClick={async () => {
-              if (!data) return;
-              setExporting(true);
-              try {
-                await exportDashboardExcel(data, {
-                  programme: programme || 'Programme',
-                  period: period === 'custom' || from || to ? `${from ?? 'start'} to ${to ?? 'today'}` : 'All time',
-                  patients: POPULATIONS.find((p) => p.key === population)?.label ?? 'All patients',
-                  followUps: data.ai.headline.includeFollowUps ? 'Follow-ups included' : 'Follow-ups excluded',
-                  written: dxMatch === 'assisted',
-                  grain,
-                  dxMatch: dxMatch === 'assisted' ? 'Clicked + written by doctor (same or equivalent)' : 'Clicked by doctor',
-                });
-              } catch (e) {
-                setError(friendlyError(e, 'Could not export to Excel'));
-              } finally {
-                setExporting(false);
-              }
-            }}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-blue-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-blue-800 disabled:opacity-50">
-            {exporting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />} Export to Excel
-          </button>}
-        </div>
+    <div className="@container space-y-4">
+      {/* A1 header row: title, programme, open link (from the page) + Export (desktop). */}
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2.5">
+        {header}
+        {exportBtn('@max-[720px]:hidden')}
       </div>
 
-      <nav className="flex gap-1 overflow-x-auto border-b" aria-label="Dashboard sections">
-        {/* #18: a dashboard viewer outside the workspace does not see annotators' work */}
-        {TABS.filter((t) => !(viewer && t.key === 'annotation')).map((t) => (
-          <button key={t.key} onClick={() => setTab(t.key)}
-            className={cn('-mb-px whitespace-nowrap border-b-2 px-3.5 py-2 text-sm font-medium',
-              tab === t.key ? 'border-blue-700 text-blue-900' : 'border-transparent text-slate-500 hover:text-slate-900')}>
-            {t.label}
-          </button>
-        ))}
-      </nav>
+      {/* A2 filters, one row on desktop; the Follow-ups chip is the always-visible follow-ups label (C-3 / T3). */}
+      <div className="@max-[720px]:hidden">
+        <div role="group" aria-label="Filters" className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-surface p-2">
+          <Seg label="Period" value={QUICK.includes(period) ? period : ''} onChange={setPeriod} options={quick} />
+          <ChipSelect label="More" bare value={QUICK.includes(period) ? '' : period} onChange={setPeriod} options={morePeriods} />
+          {customInputs}
+          <span aria-hidden className="h-[22px] w-px shrink-0 bg-border" />
+          <ChipSelect label="Patients" value={population || 'all'} onChange={(v) => setPopulation(v === 'all' ? '' : v)} options={popOptions} />
+          <ChipSelect label="Follow-ups" value={followUps} onChange={(v) => setFollowUps(v as 'exclude' | 'include')} options={fuOptions} warn={followUps === 'include'} />
+          <ChipSelect label="AI Dx" value={dxMatch} onChange={(v) => setDxMatch(v as 'clicked' | 'assisted')} options={dxOptions} />
+        </div>
+        <p className="mx-0.5 mt-2 text-xs text-muted-foreground tabular-nums">{meta}{loading && data ? ' · updating…' : ''}</p>
+      </div>
+
+      {/* A3 phone: one summary button opens the filters sheet. */}
+      <div className="hidden @max-[720px]:block">
+        <FilterSheet title={periodName} summary={filterSummary} showLabel={data ? `Show ${fmt(data.ai.headline.all.dxScored)} visits` : 'Show visits'}>
+          <SheetField label="Period">
+            <Seg label="Period" className="flex w-full flex-wrap [&>button]:min-h-[40px] [&>button]:grow" value={QUICK.includes(period) ? period : ''} onChange={setPeriod} options={quick} />
+            <select aria-label="More periods" value={QUICK.includes(period) ? '' : period} onChange={(e) => e.target.value && setPeriod(e.target.value)}
+              className="mt-2 h-10 w-full rounded-md border border-border bg-surface px-2 text-sm">
+              <option value="">More…</option>
+              {morePeriods.map((p) => <option key={p.key} value={p.key}>{p.label}</option>)}
+            </select>
+            {customInputs && <div className="mt-2">{customInputs}</div>}
+          </SheetField>
+          <SheetField label="Patients"><Seg label="Patients" className="flex w-full flex-wrap [&>button]:min-h-[40px] [&>button]:grow" value={population || 'all'} onChange={(v) => setPopulation(v === 'all' ? '' : v)} options={popOptions} /></SheetField>
+          <SheetField label="Follow-ups"><Seg label="Follow-ups" className="flex w-full [&>button]:min-h-[40px] [&>button]:grow" value={followUps} onChange={(v) => setFollowUps(v as 'exclude' | 'include')} options={fuOptions} /></SheetField>
+          <SheetField label="AI diagnosis"><Seg label="AI diagnosis" className="flex w-full [&>button]:min-h-[40px] [&>button]:grow" value={dxMatch} onChange={(v) => setDxMatch(v as 'clicked' | 'assisted')} options={dxOptions} /></SheetField>
+          {canExport && <SheetField label="">{exportBtn('w-full min-h-[40px]')}</SheetField>}
+        </FilterSheet>
+      </div>
+
+      {/* A4 tabs: never shrink (global .flex > * { min-width: 0 }), scroll sideways with a fade while more are hidden. */}
+      <TabBar tabs={TABS.filter((t) => !(viewer && t.key === 'annotation'))} value={tab} onChange={setTab} />
 
       {error && <p className="text-sm text-destructive">{error}</p>}
       {!data ? <div className="h-96 animate-pulse rounded-xl bg-slate-100" /> : (
         <div className={cn('space-y-5 transition-opacity', loading && 'opacity-60')}>
-          {tab !== 'tat' && tab !== 'annotation' && <ModeBadge included={data.ai.headline.includeFollowUps} />}
-          {tab === 'annotation' && !viewer && (
+          {(tab === 'annotation' || tab === 'tat') && !viewer && (
             <p className="text-xs text-muted-foreground">All visits · follow-ups included</p>
           )}
-          {tab === 'overview' && <OverviewTab data={data} prev={prevData} prevLabel={prevLabel} base={aiBase(data)} onTab={(t) => setTab(t)} />}
-          {tab === 'diagnosis' && <DiagnosisTab data={data} grain={grain} prev={prevData} prevLabel={prevLabel} />}
-          {tab === 'treatment' && <TreatmentTab data={data} grain={grain} prev={prevData} prevLabel={prevLabel} />}
+          {tab === 'overview' && <OverviewTab data={data} population={population} prev={prevData} prevLabel={prevLabel} annotationOpen={!viewer} onTab={(t) => setTab(t)} />}
+          {tab === 'diagnosis' && <DiagnosisTab data={data} grain={grain} setGrain={setGrain} prev={prevData} prevLabel={prevLabel} />}
+          {tab === 'treatment' && <TreatmentTab data={data} grain={grain} setGrain={setGrain} prev={prevData} prevLabel={prevLabel} />}
           {tab === 'doctors' && <DoctorsTab data={data} />}
           {tab === 'tat' && <TatTab data={data} />}
           {tab === 'orders' && <OrdersTab data={data} />}
-          {tab === 'annotation' && !viewer && <AnnotationTab data={data} queueHref={queueHref} />}
+          {tab === 'annotation' && !viewer && <AnnotationTab data={data} prev={prevData} queueHref={queueHref} visitHref={data.member ? (uuid) => `/workspaces/${workspaceId}/mismatch/${uuid}` : undefined} />}
         </div>
       )}
     </div>
@@ -235,38 +259,85 @@ export function MismatchDashboard({ workspaceId, programme = '', canExport = fal
   );
 }
 
-/** Always-visible mode label next to the numbers (ticket T3). */
-function ModeBadge({ included }: { included: boolean }) {
+/** A2 compact chip: faint label + value, a Select underneath. */
+function ChipSelect({ label, value, onChange, options, bare, warn }: {
+  label: string; value: string; onChange: (v: string) => void; options: { key: string; label: string }[];
+  /** "More": shows the chosen preset, or just the label. */ bare?: boolean; warn?: boolean;
+}) {
+  const cur = options.find((o) => o.key === value);
   return (
-    <div className={cn('inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-xs font-medium', included ? 'border-amber-300 bg-amber-50 text-amber-900' : 'border-slate-200 bg-slate-50 text-slate-700')}>
-      <Info className="h-3.5 w-3.5" /> {included ? 'Follow-ups included' : 'Follow-ups excluded'}
-    </div>
+    <Select value={value || undefined} onValueChange={onChange}>
+      <SelectTrigger aria-label={label} size="sm"
+        className={cn('min-h-[34px] shrink-0 gap-1.5 border-border bg-surface px-2.5 text-[13px] text-foreground shadow-none', warn && 'border-pill-warn-ink/40 bg-pill-warn-bg', bare && cur && 'border-foreground font-semibold')}>
+        {bare ? <span>{cur?.label ?? label}</span> : <span><small className="mr-1.5 text-xs text-muted-foreground">{label}</small>{cur?.label}</span>}
+      </SelectTrigger>
+      <SelectContent>
+        {options.map((o) => <SelectItem key={o.key} value={o.key}>{o.label}</SelectItem>)}
+      </SelectContent>
+    </Select>
   );
 }
 
+function SheetField({ label, children }: { label: string; children: ReactNode }) {
+  return <div className="mb-3.5">{label && <div className="mb-1.5 text-xs font-semibold text-muted-foreground">{label}</div>}{children}</div>;
+}
 
-function Pill({ active, onClick, children }: { active: boolean; onClick: () => void; children: ReactNode }) {
+/** A3 phone filters: a 48 px summary button and a bottom sheet (drag down, Esc, scrim or the button close it). */
+function FilterSheet({ title, summary, showLabel, children }: { title: string; summary: string; showLabel: string; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const [dy, setDy] = useState(0);
+  const start = useRef<number | null>(null);
+  const onDown = (e: React.PointerEvent) => { start.current = e.clientY; (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId); };
+  const onMove = (e: React.PointerEvent) => { if (start.current !== null) setDy(Math.max(0, e.clientY - start.current)); };
+  const onUp = () => { if (start.current === null) return; start.current = null; if (dy > 80) setOpen(false); setDy(0); };
   return (
-    <button onClick={onClick}
-      className={cn('rounded-full px-3 py-1 text-xs font-medium transition-colors',
-        active ? 'bg-blue-900 text-white' : 'text-slate-600 hover:bg-blue-50 hover:text-blue-900')}>
-      {children}
-    </button>
+    <Sheet open={open} onOpenChange={setOpen}>
+      <SheetTrigger asChild>
+        <button type="button" aria-haspopup="dialog" className="flex min-h-[48px] w-full items-center gap-2 rounded-lg border border-border bg-surface px-3 py-1.5 text-left">
+          <span className="min-w-0 flex-1"><b className="block text-sm">{title}</b><small className="block truncate text-xs text-muted-foreground">{summary}</small></span>
+          <span className="inline-flex shrink-0 items-center gap-1 rounded-md border border-border px-2 py-1 text-xs font-semibold text-muted-foreground"><SlidersHorizontal className="h-3.5 w-3.5" />Filters</span>
+        </button>
+      </SheetTrigger>
+      <SheetContent side="bottom" aria-describedby={undefined}
+        className="max-h-[90vh] overflow-y-auto rounded-t-[14px] px-4 pb-[calc(16px+env(safe-area-inset-bottom))] pt-2 ease-[cubic-bezier(.32,.72,0,1)] data-[state=closed]:duration-300 data-[state=open]:duration-[320ms] motion-reduce:animate-none motion-reduce:transition-none [&>button.absolute]:hidden"
+        style={dy ? { transform: `translateY(${dy}px)`, transition: 'none' } : undefined}>
+        <div onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} className="-mx-4 cursor-grab touch-none px-4 pb-3 pt-1">
+          <div className="mx-auto h-1 w-9 rounded-full bg-control" />
+        </div>
+        <SheetTitle className="mb-3 text-base">Filters</SheetTitle>
+        {children}
+        <button type="button" onClick={() => setOpen(false)} className="min-h-[48px] w-full rounded-lg bg-foreground font-semibold text-surface">{showLabel}</button>
+      </SheetContent>
+    </Sheet>
   );
 }
 
-function Segmented({ label, value, onChange, options }: { label: string; value: string; onChange: (v: string) => void; options: { key: string; label: string }[] }) {
+/** A4 tab row. */
+function TabBar({ tabs, value, onChange }: { tabs: readonly { key: TabKey; label: string }[]; value: TabKey; onChange: (t: TabKey) => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [more, setMore] = useState(false);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const check = () => setMore(el.scrollWidth - el.clientWidth - el.scrollLeft > 4);
+    check();
+    el.addEventListener('scroll', check, { passive: true });
+    const ro = new ResizeObserver(check);
+    ro.observe(el);
+    return () => { el.removeEventListener('scroll', check); ro.disconnect(); };
+  }, []);
   return (
-    <div className="flex items-center gap-2">
-      <span className="text-xs font-semibold text-slate-500">{label}</span>
-      <div className="inline-flex rounded-lg border bg-slate-50 p-0.5">
-        {options.map((o) => (
-          <button key={o.key} onClick={() => onChange(o.key)}
-            className={cn('rounded-md px-2.5 py-1 text-xs font-medium', value === o.key ? 'bg-white text-blue-900 shadow-sm' : 'text-slate-500 hover:text-slate-900')}>
-            {o.label}
+    <div className="relative">
+      <div ref={ref} role="tablist" aria-label="Dashboard sections" className="flex gap-1 overflow-x-auto border-b border-border [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        {tabs.map((t) => (
+          <button key={t.key} type="button" role="tab" aria-selected={value === t.key} onClick={() => onChange(t.key)}
+            className={cn('-mb-px min-h-[44px] shrink-0 whitespace-nowrap border-b-2 px-3 text-sm',
+              value === t.key ? 'border-foreground font-semibold text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground')}>
+            {t.label}
           </button>
         ))}
       </div>
+      <div aria-hidden className={cn('pointer-events-none absolute bottom-px right-0 top-0 w-6 bg-gradient-to-r from-transparent to-background transition-opacity', more ? 'opacity-100' : 'opacity-0')} />
     </div>
   );
 }
@@ -369,56 +440,26 @@ const DxCells = ({ r, at, what }: { r: DxAgg; at: At; what: string }) => {
 
 const byName = (r: { name: string }) => r.name;
 
-function DiagnosisTab({ data, grain, prev, prevLabel }: { data: DashboardData; grain: Grain; prev: DashboardData | null; prevLabel: string | null }) {
+function DiagnosisTab({ data, grain, setGrain, prev, prevLabel }: { data: DashboardData; grain: Grain; setGrain: (g: Grain) => void; prev: DashboardData | null; prevLabel: string | null }) {
   // #35 In "+ Written by doctor" the equivalent suggestions already count as picks (inside Top 5).
   const written = useWrittenView();
-  const dxSearch = useRowFilter(data.ai.byDx, byName);
-  const [doctor, setDoctor] = useState('');
   const days = useMemo(() => [...bucket(data.ai.byDay, grain)].reverse(), [data, grain]);
-  const doctors = [...new Set(data.ai.byDoctorDay.map((r) => r.doctor))].sort();
-  const dd = data.ai.byDoctorDay.filter((r) => !doctor || r.doctor === doctor);
-  return (
-    <>
+  // Dashboard v2 B5: the existing sections, unchanged inside, each a collapsible under "More on diagnosis".
+  const more = [
+    { id: 'added', title: 'Diagnoses doctors added', node: (
+      <RankedList items={data.ai.addedDiagnoses ?? []} render={(n) => displayName(n)}
+        drill={(name) => ({ spec: { m: 'dx_added_name', k: name }, label: `Diagnosis added by the doctor: ${displayName(name)}` })} />
+    ) },
+    ...(!written && data.ai.equivalent ? [{ id: 'equivalent', title: 'Equivalent suggested, not picked', node: <EquivalentPanel data={data} inline /> }] : []),
+    { id: 'patterns', title: 'Case patterns', node: (
       <CasePatternsSection kind="dx" patterns={data.ai.headline.all.patterns} prev={prev?.ai.headline.all.patterns ?? null}
         prevLabel={prev ? prevLabel : null} rows={days} grain={grain} base={aiBase(data)} />
-      {!written && <EquivalentPanel data={data} />}
-      <div className="grid gap-5 xl:grid-cols-2">
-        <Section title={`Top 5 / 3 / 1 by ${grain}`} description={`% of scored · ${aiBase(data)}`}>
-          <Table empty={!days.length} head={<DxHead first={grain === 'day' ? 'Date' : grain === 'week' ? 'Week of' : 'Month'} />}>
-            {days.map((r) => <tr key={r.name}><td className={cn(td, 'whitespace-nowrap')}>{r.name}</td><DxCells r={r} at={bucketRange(r.name, grain)} what={r.name} /></tr>)}
-          </Table>
-        </Section>
-        <Section title="Top 5 / 3 / 1 by doctor and day" description={`% of scored · ${aiBase(data)}`}
-          action={(
-            <select className="h-8 rounded-md border bg-white px-2 text-xs" value={doctor} onChange={(e) => setDoctor(e.target.value)}>
-              <option value="">All doctors</option>
-              {doctors.map((d) => <option key={d} value={d}>{doctorLabel(d)}</option>)}
-            </select>
-          )}>
-          <Table empty={!dd.length} head={<DxHead first="Date · doctor" />}>
-            {dd.map((r) => (
-              <tr key={r.name}>
-                <td className={cn(td, 'whitespace-nowrap')}>{r.date} <span className="text-slate-500">· {doctorLabel(r.doctor)}</span></td>
-                <DxCells r={r} at={{ doctor: r.doctor, day: r.date }} what={`${r.date} · ${doctorLabel(r.doctor)}`} />
-              </tr>
-            ))}
-          </Table>
-        </Section>
-      </div>
-      <Section title="Report by diagnosis" description={`Doctor's final Dx · % of scored · ${aiBase(data)}`}
-        action={<TableSearch q={dxSearch.q} setQ={dxSearch.setQ} shown={dxSearch.filtered.length} total={data.ai.byDx.length} placeholder="Find a diagnosis…" />}>
-        <Table empty={!dxSearch.filtered.length} head={<DxHead first="Doctor's final diagnosis" />}>
-          {dxSearch.filtered.map((r) => <tr key={r.name}><td className={cn(td, 'capitalize')}>{r.name}</td><DxCells r={r} at={{ finalDx: r.name }} what={displayName(r.name)} /></tr>)}
-        </Table>
-      </Section>
-      {/* #29 the diagnoses doctors write themselves (not from the AI list), most common first */}
-      <Section title="Diagnoses doctors added" description={`Not from the AI list · ${aiBase(data)}`}>
-        <RankedList items={data.ai.addedDiagnoses ?? []} render={(n) => displayName(n)}
-          drill={(name) => ({ spec: { m: 'dx_added_name', k: name }, label: `Diagnosis added by the doctor: ${displayName(name)}` })} />
-      </Section>
-      <DiagnosisPatterns data={data} />
-    </>
-  );
+    ) },
+    ...diagnosisPatternParts(data).flatMap((x) => [{ id: x.id, title: x.title, node: <><p className="px-5 pt-3 text-xs text-muted-foreground">{x.description}</p>{x.node}</> },
+      // Overview v5: the Paediatric table's diagnosis rows sit after "Right list, wrong order".
+      ...(x.id === 'wrong-order' ? [{ id: 'paed', title: LABEL.paedVsGeneral, node: <><p className="px-5 pt-3 text-xs text-muted-foreground">Paediatric = age {data.ai.headline.paediatricMaxAge} or under · {aiBase(data)}</p><PaedTable data={data} kind="dx" /></> }] : [])]),
+  ];
+  return <DiagnosisTabV2 data={data} grain={grain} setGrain={setGrain} prev={prev} prevLabel={prevLabel} more={more} />;
 }
 
 /**
@@ -426,7 +467,7 @@ function DiagnosisTab({ data, grain, prev, prevLabel }: { data: DashboardData; g
  * rule) but the doctor did not pick it. Shown NEXT to the strict numbers, never
  * merged into them; the pairs table lets a human spot wrong equivalences.
  */
-function EquivalentPanel({ data }: { data: DashboardData }) {
+function EquivalentPanel({ data, inline = false }: { data: DashboardData; /** v2: inside a collapsible, always expanded. */ inline?: boolean }) {
   const h = data.ai.headline.all;
   const eqv = data.ai.equivalent;
   const pairs = useRowFilter(eqv?.pairs ?? [], (p) => `${p.aiName} ${p.doctorName}`);
@@ -434,7 +475,7 @@ function EquivalentPanel({ data }: { data: DashboardData }) {
   const [open, setOpen] = useState(false);
   if (!eqv) return null;
   const topPair = eqv.pairs[0];
-  if (!open) {
+  if (!open && !inline) {
     return (
       <section aria-label="Equivalent suggested, not picked" className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border bg-card px-4 py-3 text-sm">
         <span className="font-semibold">Equivalent suggested, not picked</span>
@@ -452,9 +493,9 @@ function EquivalentPanel({ data }: { data: DashboardData }) {
       action={(
         <div className="flex items-center gap-2">
           <TableSearch q={pairs.q} setQ={pairs.setQ} shown={pairs.filtered.length} total={eqv.pairs.length} placeholder="Find a pair…" />
-          <button type="button" className="inline-flex h-8 items-center gap-1 rounded-md border px-2 text-xs hover:bg-muted" onClick={() => setOpen(false)} aria-expanded>
+          {!inline && <button type="button" className="inline-flex h-8 items-center gap-1 rounded-md border px-2 text-xs hover:bg-muted" onClick={() => setOpen(false)} aria-expanded>
             Hide <ChevronUp className="h-3.5 w-3.5" />
-          </button>
+          </button>}
         </div>
       )}>
       <div className="grid grid-cols-2 gap-3 px-4 pt-4 md:grid-cols-4">
@@ -484,12 +525,13 @@ function EquivalentPanel({ data }: { data: DashboardData }) {
 // ---------- Treatment ----------
 /** #14: the three case-level treatment outcomes, as tiles and by day / week / month. */
 const TTX_CASES = [
+  { key: 'casesUnchanged', m: 'ttx_unchanged', label: 'AI medicine kept as is', note: 'At least one AI medicine kept unchanged' },
   { key: 'casesChanged', m: 'ttx_changed', label: 'AI medicine changed', note: 'At least one AI medicine kept with a change' },
   { key: 'casesNotPicked', m: 'ttx_not_used', label: 'AI medications not used', note: 'At least one AI medicine not selected' },
   { key: 'casesAdded', m: 'ttx_added', label: 'Doctor added a medicine', note: 'At least one medicine the AI did not suggest' },
 ] as const;
 
-function TreatmentTab({ data, grain, prev, prevLabel }: { data: DashboardData; grain: Grain; prev: DashboardData | null; prevLabel: string | null }) {
+function TreatmentTab({ data, grain, setGrain, prev, prevLabel }: { data: DashboardData; grain: Grain; setGrain: (g: Grain) => void; prev: DashboardData | null; prevLabel: string | null }) {
   const periods = useMemo(() => [...bucket(data.ai.byDay, grain)].reverse(), [data, grain]);
   const trend = useMemo(() => periods.filter((r) => r.ttxGenerated > 0), [periods]);
   const [sort, setSort] = useState<'suggested' | 'changed' | 'notPicked'>('suggested');
@@ -500,11 +542,12 @@ function TreatmentTab({ data, grain, prev, prevLabel }: { data: DashboardData; g
   const meds = medSearch.filtered;
   const addedSearch = useRowFilter(data.ai.addedMedicines, byName);
   const h = data.ai.headline.all;
+  const ttxTrend = useMemo(() => trendPeriods(data.ai.byDay), [data]);
   return (
     <>
       <CasePatternsSection kind="ttx" patterns={h.patterns} prev={prev?.ai.headline.all.patterns ?? null}
         prevLabel={prev ? prevLabel : null} rows={periods} grain={grain} base={aiBase(data)} />
-      <div className="grid gap-5 md:grid-cols-3">
+      <div className="grid gap-5 sm:grid-cols-2">
         {TTX_CASES.map((c) => (
           <Section key={c.key} title={c.label} description={`${c.note} · ${aiBase(data)}`}>
             <div className="flex items-baseline gap-3 px-4 py-3">
@@ -514,7 +557,13 @@ function TreatmentTab({ data, grain, prev, prevLabel }: { data: DashboardData; g
           </Section>
         ))}
       </div>
-      <Section title={`Changed / not used / added by ${grain}`} description={`% of TTx cases · ${aiBase(data)}`}>
+      {/* Overview v5 moved these here until D2: no deltas (Treatment stays "Not compared"). */}
+      <div className="flex flex-wrap gap-x-6 gap-y-1 rounded-lg border bg-card px-4 py-3 text-[13px] text-muted-foreground tabular-nums">
+        <span>AI medicines per case <b className="font-semibold text-foreground">{h.ttxGenerated ? (h.aiMedicines / h.ttxGenerated).toFixed(1) : '—'}</b> <span className="text-xs">{fmt(h.aiMedicines)} medicines</span></span>
+        <span>Visits with AI medicines <b className="font-semibold text-foreground"><Drill spec={{ m: 'ttx_generated' }} label="Visits with AI medicines">{pctOf(h.ttxGenerated, h.visits)}</Drill></b> <span className="text-xs">{fmt(h.ttxGenerated)} of {fmt(h.visits)}</span></span>
+      </div>
+      <Section title={`Kept / changed / not used / added by ${grain}`} description={`% of TTx cases · ${aiBase(data)}`}
+        action={<Seg label="Trend by" value={grain} onChange={setGrain} options={[{ key: 'day', label: 'Day' }, { key: 'week', label: 'Week' }, { key: 'month', label: 'Month' }]} />}>
         <Table empty={!trend.length} head={(
           <tr>
             <th className={th}>{grain === 'day' ? 'Date' : grain === 'week' ? 'Week of' : 'Month'}</th>
@@ -530,6 +579,12 @@ function TreatmentTab({ data, grain, prev, prevLabel }: { data: DashboardData; g
             </tr>
           ))}
         </Table>
+      </Section>
+      <Section title="Treatment over time" description={`${ttxTrend.weekly ? 'Weekly' : 'Daily'} · % of TTx cases`}>
+        <div className="px-5 py-4">
+          <Trend rows={ttxTrend.rows} weekly={ttxTrend.weekly} base={(r) => r.ttx} gapNote={(r) => `${r.ttx} TTx cases`}
+            lines={[{ key: 'kept', label: 'AI medicine kept as is', color: 'var(--data)' }, { key: 'changed', label: 'AI medicine changed', color: 'var(--foreground)' }]} />
+        </div>
       </Section>
       <div className="grid gap-5 xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
         <Section title="Type of change" description={`Changed AI medicines · ${aiBase(data)}`}>
@@ -650,6 +705,9 @@ function TreatmentTab({ data, grain, prev, prevLabel }: { data: DashboardData; g
           ))}
         </Table>
       </Section>
+      <Section title={LABEL.paedVsGeneral} description={`Paediatric = age ${data.ai.headline.paediatricMaxAge} or under · ${aiBase(data)}`}>
+        <PaedTable data={data} kind="tx" />
+      </Section>
     </>
   );
 }
@@ -679,8 +737,9 @@ function DoctorsTab({ data }: { data: DashboardData }) {
   const rows = data.ai.byDoctor;
   const misBy = new Map((data.doctors ?? []).map((d) => [d.doctor, d]));
   const tatBy = (doc: string, kind: 'new' | 'follow_up') => data.tat?.byDoctorKind?.find((r) => r.doctor === doc && r.kind === kind);
-  const rate = (n: number, d: number) => (d >= MIN_DOCTOR_N ? pctOf(n, d) : '—');
   const tatCell = (r?: TatRow) => (r && r.consultMedian !== null && r.visits >= MIN_DOCTOR_N ? <>{fmtMin(r.consultMedian)}<span className="ml-1 text-[11px] text-slate-500">p90 {fmtMin(r.consultP90)}</span></> : '—');
+  // Dashboard v2 C-2: "Top 5 / 3 / 1 by doctor and day" lives here, as a by-day breakdown under each doctor row.
+  const [openDoc, setOpenDoc] = useState<string | null>(null);
   return (
     <Section title="By doctor" description={`Pseudo id · ${aiBase(data)} · TAT and reviews: all visits`}>
       <Table empty={!rows.length} head={(
@@ -692,24 +751,50 @@ function DoctorsTab({ data }: { data: DashboardData }) {
       )}>
         {rows.map((r) => {
           const x = misBy.get(r.name);
+          // UI-UX 8 Dec: every number on this tab opens its visits (backend drill gate walks them).
+          const at = { doctor: r.name };
+          const what = doctorLabel(r.name);
+          const dr = (m: string, label: string, v: ReactNode, extra?: Partial<DrillSpec>) => <D at={{ ...at, ...extra }} what={what} m={m} label={label}>{v}</D>;
+          const rated = (m: string, label: string, n: number, d: number) => (d >= MIN_DOCTOR_N ? dr(m, label, pctOf(n, d)) : '—');
           return (
-            <tr key={r.name}>
-              <td className={cn(td, 'whitespace-nowrap font-medium')}>{doctorLabel(r.name)}</td>
-              <td className={tdR}>{fmt(r.scored)}</td>
-              <td className={tdR}>{rate(r.top5, r.scored)}</td>
-              <td className={tdR}>{rate(r.top3, r.scored)}</td>
-              <td className={tdR}>{rate(r.top1, r.scored)}</td>
-              <td className={tdR}>{fmt(r.ttxGenerated)}</td>
-              <td className={tdR}>{rate(r.casesUnchanged, r.ttxGenerated)}</td>
-              <td className={tdR}>{rate(r.casesChanged, r.ttxGenerated)}</td>
+            <Fragment key={r.name}>
+            <tr>
+              <td className={cn(td, 'whitespace-nowrap font-medium')}>
+                <button type="button" aria-expanded={openDoc === r.name} onClick={() => setOpenDoc(openDoc === r.name ? null : r.name)}
+                  className="inline-flex min-h-[28px] items-center gap-1 text-left" aria-label={`${doctorLabel(r.name)}: by day`}>
+                  <ChevronDown className={cn('h-3.5 w-3.5 shrink-0 text-muted-foreground transition-transform motion-reduce:transition-none', openDoc === r.name && 'rotate-180')} />{doctorLabel(r.name)}
+                </button>
+              </td>
+              <td className={tdR}>{dr('dx_scored', 'scored', fmt(r.scored))}</td>
+              <td className={tdR}>{rated('top5', 'top 5', r.top5, r.scored)}</td>
+              <td className={tdR}>{rated('top3', 'top 3', r.top3, r.scored)}</td>
+              <td className={tdR}>{rated('top1', 'top 1', r.top1, r.scored)}</td>
+              <td className={tdR}>{dr('ttx_generated', 'TTx cases', fmt(r.ttxGenerated))}</td>
+              <td className={tdR}>{rated('ttx_unchanged', 'AI medicine unchanged', r.casesUnchanged, r.ttxGenerated)}</td>
+              <td className={tdR}>{rated('ttx_changed', 'AI medicine changed', r.casesChanged, r.ttxGenerated)}</td>
               {/* #36 same base as Unchanged / Changed: the row's TTx cases */}
-              <td className={tdR}>{r.casesNotPicked !== undefined ? rate(r.casesNotPicked, r.ttxGenerated) : '—'}</td>
-              <td className={tdR}>{r.casesAdded !== undefined ? rate(r.casesAdded, r.ttxGenerated) : '—'}</td>
-              <td className={tdR}>{x ? fmt(x.mismatches) : '—'}</td>
-              <td className={tdR}>{x ? fmt(x.annotated) : '—'}</td>
+              <td className={tdR}>{r.casesNotPicked !== undefined ? rated('ttx_not_used', 'AI medicine not used', r.casesNotPicked, r.ttxGenerated) : '—'}</td>
+              <td className={tdR}>{r.casesAdded !== undefined ? rated('ttx_added', 'medicine added', r.casesAdded, r.ttxGenerated) : '—'}</td>
+              <td className={tdR}>{x ? dr('mismatch', 'mismatches', fmt(x.mismatches), { k: 'any' }) : '—'}</td>
+              <td className={tdR}>{x ? dr('annotated', 'reviewed', fmt(x.annotated)) : '—'}</td>
               <td className={tdR}>{tatCell(tatBy(r.name, 'new'))}</td>
               <td className={tdR}>{tatCell(tatBy(r.name, 'follow_up'))}</td>
             </tr>
+            {openDoc === r.name && (
+              <tr>
+                <td colSpan={14} className="bg-raised px-3 py-2">
+                  <table className="w-full text-sm">
+                    <thead className="text-left text-xs text-slate-500"><DxHead first="Date" /></thead>
+                    <tbody className="divide-y">
+                      {data.ai.byDoctorDay.filter((d) => d.doctor === r.name).map((d) => (
+                        <tr key={d.name}><td className={cn(td, 'whitespace-nowrap')}>{d.date}</td><DxCells r={d} at={{ doctor: d.doctor, day: d.date }} what={`${d.date} · ${doctorLabel(d.doctor)}`} /></tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </td>
+              </tr>
+            )}
+            </Fragment>
           );
         })}
       </Table>
@@ -840,7 +925,7 @@ function OrdersTab({ data }: { data: DashboardData }) {
 // ---------- Annotation ----------
 const MISMATCH_KEY: Record<string, string> = { 'Diagnosis only': 'ddx', 'Treatment only': 'ttx', 'Diagnosis and treatment': 'both', 'No mismatch': 'none' };
 
-function AnnotationTab({ data, queueHref }: { data: DashboardData; queueHref?: (extra: Record<string, string>) => string }) {
+function AnnotationTab({ data, prev, queueHref, visitHref }: { data: DashboardData; prev: DashboardData | null; queueHref?: (extra: Record<string, string>) => string; visitHref?: (uuid: string) => string }) {
   const s = data.summary;
   const mismatched = s.mismatch.ddx + s.mismatch.ttx + s.mismatch.both;
   // Review status is over the mismatches in the workspace queue (follow-up-only visits are not in it).
@@ -864,9 +949,10 @@ function AnnotationTab({ data, queueHref }: { data: DashboardData; queueHref?: (
             { name: 'No mismatch', count: s.mismatch.none },
           ]} drill={(name) => ({ spec: { m: 'mismatch', k: MISMATCH_KEY[name] }, label: `Mismatch type: ${name}` })} />
         </Section>
-        <Section title="Doctor rejected the AI (stated reason)" description="All visits · follow-ups included">
-          <RankedList items={data.rejections ?? []} empty="No reasons recorded in this period." />
-        </Section>
+      </div>
+      <div className="@container grid items-start gap-5 lg:grid-cols-2">
+        <DoctorFlags data={data} prev={prev} visitHref={visitHref} />
+        <ClinicalFlags data={data} prev={prev} />
       </div>
       <Section title="Why the equivalent AI suggestion was not picked" description="Annotators' answers">
         <RankedList items={(data.ai.equivalent?.reasons ?? []).filter((r) => r.count).map((r) => ({ name: EQUIV_REASON_LABEL[r.name] ?? r.name, count: r.count }))} empty="No answers yet in this period." />
@@ -890,5 +976,93 @@ function AnnotationTab({ data, queueHref }: { data: DashboardData; queueHref?: (
         </Section>
       )}
     </>
+  );
+}
+
+// ---------- #14 Flagged by doctors · Flagged by clinical team (UI-UX 8 Dec) ----------
+const flagWord = (x: string) => { const t = x.replace(/_/g, ' ').trim(); return t.charAt(0).toUpperCase() + t.slice(1); };
+const flagSurface = (x: string | null) => (!x || x === 'unknown' ? '—' : x === 'ddx' ? 'Diagnosis' : x === 'ttx_medication' ? 'Treatment · medicine' : flagWord(x.replace(/^ttx_/, 'treatment ')));
+const FLAG_LIST_N = 10;
+const flagTitle = (t: string) => <span className="inline-flex items-center gap-2"><Flag className="h-4 w-4 text-rose-600" aria-hidden />{t}</span>;
+
+function FlagHead({ n, drill, label, rest }: { n: number; drill: DrillSpec; label: string; rest: ReactNode }) {
+  return (
+    <div className="flex flex-wrap items-baseline gap-x-2.5 tabular-nums">
+      <b className="text-4xl font-semibold leading-none">{n ? <Drill spec={drill} label={label}>{fmt(n)}</Drill> : 0}</b>
+      <span className="text-sm text-muted-foreground">{rest}</span>
+    </div>
+  );
+}
+
+function DoctorFlags({ data, prev, visitHref }: { data: DashboardData; prev: DashboardData | null; visitHref?: (uuid: string) => string }) {
+  const [all, setAll] = useState(false);
+  const f = data.doctorFlags;
+  if (!f) return null;
+  const was = prev?.doctorFlags ? prev.doctorFlags.visits : null;
+  const kinds = ([['ttx', 'Treatment', f.ttx], ['ddx', 'Diagnosis', f.ddx]] as const).filter((k) => k[2]).sort((x, y) => y[2] - x[2]);
+  const rows = all ? f.list : f.list.slice(0, FLAG_LIST_N);
+  return (
+    <Card title={flagTitle('Flagged by doctors')}>
+      <FlagHead n={f.visits} drill={{ m: 'doctor_flag', k: 'any' }} label="Flagged by doctors"
+        rest={<>visits{was !== null ? ` · was ${fmt(was)}` : ''}{data.summary.visits ? ` · ${pctOf(f.visits, data.summary.visits)} of ${fmt(data.summary.visits)}` : ''}</>} />
+      {f.visits ? (
+        <>
+          <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-sm tabular-nums">
+            {kinds.map(([k, name, n]) => (
+              <span key={k}>{name} <b className="font-semibold"><Drill spec={{ m: 'doctor_flag', k }} label={`Flagged by doctors · ${name}`}>{fmt(n)}</Drill></b></span>
+            ))}
+          </div>
+          <div className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-sm tabular-nums">
+            <span className="text-muted-foreground">Reason</span>
+            {(f.byReasonAll ?? []).map((r) => (
+              <span key={r.reason}>{flagWord(r.reason)} <b className="font-semibold"><Drill spec={{ m: 'doctor_flag', k: `reason:${r.reason}` }} label={`Flagged by doctors · ${flagWord(r.reason)}`}>{fmt(r.count)}</Drill></b></span>
+            ))}
+          </div>
+          <div className="mt-4 border-t pt-3">
+            <h3 className="text-sm font-semibold text-muted-foreground">Flagged visits</h3>
+            <ul className="mt-1 divide-y">
+              {rows.map((r) => {
+                const body = (
+                  <>
+                    <div className="flex items-baseline justify-between gap-3">
+                      <span className="font-semibold">{flagWord(r.reason)}</span>
+                      <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{r.date ? fmtDay(r.date) : '—'}</span>
+                    </div>
+                    <div className="text-sm text-muted-foreground">{[flagSurface(r.surface), `Visit ${r.visitId ?? r.uuid.slice(0, 8)}`, doctorLabel(r.doctor)].map((t, i) => <Fragment key={i}>{i > 0 && ' · '}<span className="whitespace-nowrap">{t}</span></Fragment>)}</div>
+                    <div className={cn('text-sm', !r.text && 'text-muted-foreground/70')}>{r.text ?? 'No note'}</div>
+                  </>
+                );
+                return (
+                  <li key={`${r.uuid}|${r.kind}`}>
+                    {visitHref
+                      ? <Link href={visitHref(r.uuid)} className="block min-h-11 py-2.5 hover:bg-muted/50 focus-visible:outline-2">{body}</Link>
+                      : <div className="min-h-11 py-2.5">{body}</div>}
+                  </li>
+                );
+              })}
+            </ul>
+            {f.list.length > FLAG_LIST_N && (
+              <button type="button" onClick={() => setAll((x) => !x)} className="mt-1 min-h-11 text-sm font-medium underline-offset-2 hover:underline">
+                {all ? 'Show fewer' : `Show all ${fmt(f.list.length)}`}
+              </button>
+            )}
+          </div>
+        </>
+      ) : <FlagEmpty />}
+    </Card>
+  );
+}
+
+const FlagEmpty = () => <p className="mt-4 rounded-md border border-dashed px-4 py-8 text-center text-sm text-muted-foreground">None in this period</p>;
+
+/** Annotators' "Flag for the clinical team"; counts drafts as well as done reviews, so the base is plain visits. */
+function ClinicalFlags({ data, prev }: { data: DashboardData; prev: DashboardData | null }) {
+  const n = data.summary.review.redFlag ?? 0;
+  const was = prev ? prev.summary.review.redFlag ?? 0 : null;
+  return (
+    <Card title={flagTitle('Flagged by clinical team')}>
+      <FlagHead n={n} drill={{ m: 'red_flag' }} label="Flagged by clinical team" rest={<>visits{was !== null ? ` · was ${fmt(was)}` : ''}</>} />
+      {!n && <FlagEmpty />}
+    </Card>
   );
 }

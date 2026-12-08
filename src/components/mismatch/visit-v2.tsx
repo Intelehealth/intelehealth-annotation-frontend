@@ -171,7 +171,7 @@ export function MatchTable({ ranked, matchOf, equivalent, doctorOnly, why }: {
   doctorOnly: MatchDoctor[];
   why: (name: string) => ReactNode;
 }) {
-  const [open, setOpen] = useState<number | null>(null);
+  const [open, setOpen] = useState<string | null>(null);
   const cell = 'flex min-h-[44px] items-center px-3 py-2';
   return (
     <div className={cn('overflow-hidden rounded-lg border text-sm', T.line)} role="table" aria-label="AI diagnoses matched to the doctor's">
@@ -183,13 +183,16 @@ export function MatchTable({ ranked, matchOf, equivalent, doctorOnly, why }: {
         const eq = !m && equivalent && equivalent.aiRank === d.rank ? equivalent : null;
         const tint = m ? T.match : eq ? T.attn : '';
         return (
-          <div key={d.rank} className={cn('border-b last:border-b-0', T.line, tint)} role="row">
+          <div key={`${d.rank}-${d.diagnosis}`} className={cn('border-b last:border-b-0', T.line, tint)} role="row">
             <div className="grid grid-cols-[minmax(0,1fr)_40px] sm:grid-cols-[minmax(0,1.1fr)_40px_minmax(0,1fr)]">
-              <div className={cn(cell, 'gap-2', m || eq ? T.ink : T.dim)}>
-                <span className={cn('w-6 text-xs', T.ink3)}>#{d.rank}</span>
-                <span className={m || eq ? 'font-[650]' : ''}>{displayName(d.diagnosis)}</span>
-                <Likelihood label={d.likelihood} />
-                <button type="button" onClick={() => setOpen(open === d.rank ? null : d.rank)} className="text-xs font-medium text-[#1d5fbf] hover:underline">why</button>
+              <div className={cn(cell, 'flex-wrap gap-x-2 gap-y-1', m || eq ? T.ink : T.dim)}>
+                <span className={cn('w-6 shrink-0 text-xs', T.ink3)}>{d.rank === null ? '–' : `#${d.rank}`}</span>
+                <span className={cn('min-w-[8rem] flex-1 break-words', m || eq ? 'font-[650]' : '')}>{displayName(d.diagnosis)}</span>
+                {/* Likelihood + why stay together; on a narrow pane they drop under the name instead of overlapping it. */}
+                <span className="ml-auto inline-flex shrink-0 items-center gap-2">
+                  <Likelihood label={d.likelihood} />
+                  <button type="button" onClick={() => setOpen(open === d.diagnosis ? null : d.diagnosis)} className="text-xs font-medium text-[#1d5fbf] hover:underline">why</button>
+                </span>
               </div>
               <div className={cn(cell, 'justify-center')}>
                 {m ? <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[#1d5fbf] text-sm font-bold text-white">=</span>
@@ -202,7 +205,7 @@ export function MatchTable({ ranked, matchOf, equivalent, doctorOnly, why }: {
                   : <span className={T.dim}>—</span>}
               </div>
             </div>
-            {open === d.rank && <div className="px-3 pb-3 pl-11">{why(d.diagnosis)}</div>}
+            {open === d.diagnosis && <div className="px-3 pb-3 pl-11">{why(d.diagnosis)}</div>}
           </div>
         );
       })}

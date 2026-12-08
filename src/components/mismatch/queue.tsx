@@ -518,6 +518,12 @@ function Row({ v, workspaceId, view, select, archivedBefore }: {
           AI #1: {displayName(v.aiTop1)}
           {v.bestRank ? <span className="ml-1 text-emerald-700">(picked #{v.bestRank}{v.pickedBy === 'name' ? ', typed' : ''})</span> : null}
         </div>
+        {(v.laterPicks ?? []).map((p) => (
+          <div key={p.diagnosis} className="text-muted-foreground">
+            Run {p.pickedRun}{p.pickedRank ? ` #${p.pickedRank}` : ''}: {displayName(p.diagnosis)} ·{' '}
+            {p.status === 'new' ? 'new in a later run' : p.status === 'same_rank' ? 'same rank in run 1' : `moved from #${p.run1Rank}`}
+          </div>
+        ))}
         <div className="font-medium">Dr: {v.doctorDx.map(displayName).join(', ') || '—'}</div>
       </td>
       <td className="block pt-1 sm:table-cell sm:px-4 sm:py-3"><TypeBadge type={v.mismatchType} /></td>

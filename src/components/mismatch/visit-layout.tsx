@@ -80,7 +80,7 @@ export function DxList({ ranked, doctor, otherAi, why }: {
       <ol className="divide-y divide-rule text-sm">
         {ranked.map((d) => (
           <li key={`${d.rank}-${d.diagnosis}`} className={cn('grid grid-cols-[28px_minmax(0,1fr)_auto] items-start gap-2 py-2', d.picked && 'font-semibold')}>
-            <span className={cn('pt-0.5 text-xs', d.picked ? 'font-bold text-data' : 'text-faint')}>#{d.rank}</span>
+            <span className={cn('pt-0.5 text-xs', d.picked ? 'font-bold text-data' : 'text-faint')}>{d.rank === null ? '–' : `#${d.rank}`}</span>
             <span>{displayName(d.diagnosis)}{d.picked && <span className="font-normal text-muted-foreground"> · doctor{d.picked === 'name' ? ' (typed the name)' : ''}</span>}{why(d.diagnosis)}</span>
             <span className="pt-0.5 text-xs font-normal text-muted-foreground">{d.likelihood ?? ''}</span>
           </li>

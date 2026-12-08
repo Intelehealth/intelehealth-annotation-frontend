@@ -125,6 +125,29 @@ export async function exportDashboardExcel(data: DashboardData, meta: { programm
     [r.visits, r.scored, share(r.top5, r.scored), share(r.top3, r.scored), share(r.top1, r.scored), r.scored - r.top5, r.addedNonAi, r.equivalent ?? 0].slice(0, meta.written ? 7 : 8);
   const dx = sheet('Diagnosis');
   block(dx, `Top 5 / 3 / 1 by ${per}`, [{ header: grainHead(grain) }, ...dxCols], periods.map((r) => [r.name, ...dxCells(r)]));
+  // Run measures (approved 8 Dec 2026), next to top-k: scored visits with stored AI runs (since 6 Dec).
+  const ru = ai.headline.all.runs;
+  if (ru && ru.runScored) {
+    block(dx, 'AI runs: first answer vs where the doctor picked', [{ header: 'Measure', width: 40 }, { header: 'Visits' }, { header: '% of scored with runs', pct: true }], [
+      ['Scored visits with AI runs', ru.runScored, null],
+      ['Top 1 · where the doctor picked', ru.runTop1, share(ru.runTop1, ru.runScored)],
+      ['Top 1 · run 1', ru.run1Top1, share(ru.run1Top1, ru.runScored)],
+      ['Top 3 · where the doctor picked', ru.runTop3, share(ru.runTop3, ru.runScored)],
+      ['Top 3 · run 1', ru.run1Top3, share(ru.run1Top3, ru.runScored)],
+      ['Top 5 · where the doctor picked', ru.runTop5, share(ru.runTop5, ru.runScored)],
+      ['Top 5 · run 1', ru.run1Top5, share(ru.run1Top5, ru.runScored)],
+      ['2+ AI runs', ru.multiRun, share(ru.multiRun, ru.runScored)],
+      ['New diagnosis in a later run', ru.newDxRun ?? 0, share(ru.newDxRun ?? 0, ru.runScored)],
+      ['Order changed only', ru.orderOnly ?? 0, share(ru.orderOnly ?? 0, ru.runScored)],
+      ['Picked from a later run', ru.pickedLater ?? 0, share(ru.pickedLater ?? 0, ru.runScored)],
+    ]);
+    const rp = periods.filter((r) => (r.runScored ?? 0) > 0);
+    block(dx, `AI runs by ${per}`, [{ header: grainHead(grain) }, { header: 'Scored with runs' }, { header: 'Top 1 · picked %', pct: true }, { header: 'Top 1 · run 1 %', pct: true },
+      { header: 'Top 5 · picked %', pct: true }, { header: 'Top 5 · run 1 %', pct: true }, { header: '2+ runs %', pct: true }, { header: 'New diagnosis in a later run %', pct: true }, { header: 'Order changed only %', pct: true }, { header: 'Picked from a later run %', pct: true }],
+    rp.map((r) => { const b = r.runScored ?? 0; return [r.name, b, share(r.runTop1 ?? 0, b), share(r.run1Top1 ?? 0, b), share(r.runTop5 ?? 0, b), share(r.run1Top5 ?? 0, b), share(r.multiRun ?? 0, b), share(r.newDxRun ?? 0, b), share(r.orderOnly ?? 0, b), share(r.pickedLater ?? 0, b)]; }));
+    block(dx, 'AI diagnoses that changed between runs', [{ header: 'AI diagnosis', width: 40 }, { header: 'Entered' }, { header: 'Dropped' }, { header: 'Moved' }],
+      (ai.runDx ?? []).map((r) => [displayName(r.name), r.entered, r.dropped, r.moved]));
+  }
   block(dx, 'By doctor and day', [{ header: 'Date' }, { header: 'Doctor' }, ...dxCols], ai.byDoctorDay.map((r) => [r.date, doctorLabel(r.doctor), ...dxCells(r)]));
   // #39 with "Where it fails": not at #1 and where the AI ranked the doctor's diagnosis.
   block(dx, "Report by doctor's final diagnosis", [{ header: 'Diagnosis', width: 40 }, ...dxCols, { header: RANK_BAND.notAt1 }, { header: RANK_BAND.r1 }, { header: RANK_BAND.r23 }, { header: RANK_BAND.r45 }, { header: RANK_BAND.out }],
@@ -141,6 +164,11 @@ export async function exportDashboardExcel(data: DashboardData, meta: { programm
     data.specialties.map((r) => [r.name, r.visits, share(r.top5, r.visits), share(r.top1, r.visits), Number(r.mrr.toFixed(3))]));
 
   // Treatment
+  // AI runs (ih-pm 8 Dec): the run measures stay in the Diagnosis sheet; this sheet holds only the change list.
+  const rs = sheet('AI runs');
+  block(rs, 'AI diagnoses that changed between runs (visits with 2+ AI runs)', [{ header: 'AI diagnosis', width: 40 }, { header: 'Entered' }, { header: 'Dropped' }, { header: 'Moved' }],
+    (ai.runDx ?? []).map((r) => [displayName(r.name), r.entered, r.dropped, r.moved]));
+
   const tx = sheet('Treatment');
   block(tx, 'Type of change (AI medicines kept but changed)', [{ header: 'Change', width: 28 }, { header: 'Medicines' }],
     Object.entries(ai.changeTypes).map(([k, n]) => [CHANGE_LABEL[k as ChangeType] ?? k.replace(/_/g, ' '), n]));

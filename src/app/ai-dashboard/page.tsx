@@ -39,37 +39,34 @@ function AiDashboardPage() {
 
   return (
     <Shell wide>
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-blue-950">AI Use Dashboard</h1>
-        </div>
-        {current?.member && (
-          <Link href={`/workspaces/${current._id}/mismatch`} className="inline-flex items-center gap-1 text-sm font-medium text-blue-700 hover:underline">
-            Open {SOURCE_LABEL[current.source]} mismatches <ArrowRight className="h-4 w-4" />
-          </Link>
-        )}
-      </div>
-
       {error && <p className="text-sm text-destructive">{error}</p>}
       {workspaces && workspaces.length === 0 && <p className="text-sm text-slate-500">No programme workspace</p>}
-
-      {workspaces && workspaces.length > 1 && (
-        <div className="inline-flex rounded-xl border bg-white p-1 shadow-sm" role="tablist" aria-label="Programme">
-          {workspaces.map((w) => (
-            <button key={w._id} role="tab" aria-selected={w._id === current?._id}
-              onClick={() => router.replace(`/ai-dashboard?program=${w.source}`)}
-              className={cn('rounded-lg px-4 py-1.5 text-sm font-medium',
-                w._id === current?._id ? 'bg-blue-900 text-white' : 'text-slate-600 hover:bg-blue-50 hover:text-blue-900')}>
-              {SOURCE_LABEL[w.source]}
-            </button>
-          ))}
-        </div>
-      )}
-
       {!workspaces && !error && <div className="h-96 animate-pulse rounded-xl bg-slate-100" />}
       {current && <MismatchDashboard key={current._id} workspaceId={current._id} programme={SOURCE_LABEL[current.source]}
         // Members keep their role's export right; a dashboard viewer may export the same aggregates (#18).
-        canExport={current.member ? !!memberOf.find((w) => w._id === current._id)?.access?.canExport : true} />}
+        canExport={current.member ? !!memberOf.find((w) => w._id === current._id)?.access?.canExport : true}
+        header={(
+          <>
+            <h1 className="text-[22px] font-bold tracking-tight @max-[720px]:basis-full @max-[720px]:text-[19px]">AI Use Dashboard</h1>
+            {workspaces && workspaces.length > 1 && (
+              <div className="inline-flex shrink-0 rounded-lg bg-active p-0.5" role="tablist" aria-label="Programme">
+                {workspaces.map((w) => (
+                  <button key={w._id} type="button" role="tab" aria-selected={w._id === current._id}
+                    onClick={() => router.replace(`/ai-dashboard?program=${w.source}`)}
+                    className={cn('min-h-[30px] shrink-0 rounded-md px-3 text-[13px] font-semibold',
+                      w._id === current._id ? 'bg-surface text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground')}>
+                    {SOURCE_LABEL[w.source]}
+                  </button>
+                ))}
+              </div>
+            )}
+            {current.member && (
+              <Link href={`/workspaces/${current._id}/mismatch`} className="ml-auto inline-flex shrink-0 items-center gap-1 text-[13px] font-semibold text-data hover:underline @max-[720px]:ml-0">
+                Open {SOURCE_LABEL[current.source]} mismatches <ArrowRight className="h-4 w-4" />
+              </Link>
+            )}
+          </>
+        )} />}
     </Shell>
   );
 }
