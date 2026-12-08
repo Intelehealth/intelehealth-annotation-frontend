@@ -119,7 +119,8 @@ export interface AiMedication {
   duration?: string | null; durationUnits?: string | null; instructions?: string | null; aiAssisted?: string | null; rationale?: unknown;
 }
 
-export interface RankedDx { diagnosis: string; rank: number; likelihood?: string | null; picked: 'clicked' | 'name' | null }
+/** rank = place in the latest AI list (null: a pick the latest run no longer lists); pickedRank / pickedRun = where the doctor picked it (top-k). */
+export interface RankedDx { diagnosis: string; rank: number | null; likelihood?: string | null; picked: 'clicked' | 'name' | null; run?: number | null; pickedRank?: number | null; pickedRun?: number | null }
 
 export interface VisitAnalysis {
   ddxAvailable: boolean; ddxRanked: RankedDx[]; ddxPickedBy: 'clicked' | 'name' | null; followUpOnly: boolean;

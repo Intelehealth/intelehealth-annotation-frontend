@@ -156,7 +156,7 @@ export default function MismatchVisitPage() {
   };
   const facts = {
     followUpOnly: a.followUpOnly, ddxAvailable: a.ddxAvailable, bestRank: a.ddxBestRank,
-    picked: top5.find((x) => x.rank === a.ddxBestRank)?.diagnosis ?? null, top1: top5.find((x) => x.rank === 1)?.diagnosis ?? null,
+    picked: (top5.find((x) => x.picked && (x.pickedRank ?? x.rank) === a.ddxBestRank) ?? top5.find((x) => x.rank === a.ddxBestRank))?.diagnosis ?? null, top1: top5.find((x) => x.rank === 1)?.diagnosis ?? null,
     ownDx, equivalent: eq ? { aiName: eq.aiName, aiRank: eq.aiRank, doctorName: eq.doctorName } : null, doctorDx: doctorRows.map((d) => displayName(d.name)),
   };
   const dxQ = dxQuestion(facts);
