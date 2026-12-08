@@ -77,7 +77,8 @@ function Spark({ rows, kind, label, fmtV }: { rows: { date: string; n: number; v
   const [ref, W] = useWidth<HTMLDivElement>();
   const { shown, bind } = useFloatingTip();
   const grad = useId().replace(/:/g, '');
-  const { points, domain } = useMemo(() => sparkPoints(rows, LOW_N, kind), [rows, kind]);
+  // Low-n days are left out of the spark (an off-line dot read as a stray mark at this size); the trend charts keep them.
+  const { points, domain } = useMemo(() => { const s = sparkPoints(rows, LOW_N, kind); const on = s.points.filter((p) => p.line !== null); return on.length ? { ...s, points: on } : s; }, [rows, kind]);
   const H = W && W < 260 ? 64 : 72, T = 8, B = 6;
   const step = points.length ? W / points.length : 0;
   const x = (i: number) => (i + 0.5) * step;
