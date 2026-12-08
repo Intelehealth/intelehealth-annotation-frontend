@@ -2,7 +2,7 @@
 
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { Check } from 'lucide-react';
+import { Check, Flag } from 'lucide-react';
 import { fmtDate, Shell, StatusBadge, TypeBadge } from '@/components/mismatch/shared';
 import { VisitImages } from '@/components/mismatch/visit-images';
 import { ageLabel, displayName } from '@/lib/format-display';
@@ -243,10 +243,12 @@ export default function MismatchVisitPage() {
 
             <div data-pane-scroll="ai" className="min-h-0 flex-1 overflow-y-auto px-6 py-5">
               {(a.ddxRejectReason || a.ttxRejectReason) && (
-                <p className="mb-4 rounded-lg border border-[#f0b3ae] bg-[#ffedea] px-4 py-2.5 text-sm text-[#831c1e]">
-                  <b className="font-semibold">Flagged by the doctor:</b>{' '}
-                  {[a.ddxRejectReason && `diagnosis “${a.ddxRejectReason.replace(/_/g, ' ')}”${surface(v.ddx?.aiSurface)}`, a.ttxRejectReason && `treatment “${a.ttxRejectReason.replace(/_/g, ' ')}”${surface(v.ttx?.aiSurface)}`].filter(Boolean).join('; ')}
-                  {detailText(v.ddx?.details) && <> · {detailText(v.ddx?.details)}</>}
+                <p className="mb-4 rounded-lg border border-[var(--flag-line)] bg-[var(--flag-bg)] px-4 py-2.5 text-sm text-[var(--flag-ink)]">
+                  <Flag className="-mt-0.5 mr-1.5 inline h-[15px] w-[15px]" aria-hidden /><b className="font-semibold">Flagged by the doctor:</b>{' '}
+                  {[
+                    a.ddxRejectReason && `Diagnosis – ${reasonText(a.ddxRejectReason)}${detailText(v.ddx?.details) ? ` · ${detailText(v.ddx?.details)}` : ''}`,
+                    a.ttxRejectReason && `Treatment – ${reasonText(a.ttxRejectReason)}`,
+                  ].filter(Boolean).join('; ')}
                 </p>
               )}
 
@@ -404,8 +406,8 @@ function ReadOnlyReview({ r }: { r: Review }) {
   );
 }
 
-// "ttx_medication" -> " (on: ttx medication)": which part of the AI output the doctor flagged.
-const surface = (s?: string | null) => (s ? ` (on: ${s.replace(/_/g, ' ')})` : '');
+// "not_relevant" -> "Not relevant": the doctor's flag reason as a label.
+const reasonText = (s: string) => { const t = s.replace(/_/g, ' ').trim(); return t.charAt(0).toUpperCase() + t.slice(1); };
 // `ddx.details` is free JSON from the app: show text as is, anything else as compact JSON.
 const detailText = (d: unknown) => (d == null || d === '' ? '' : typeof d === 'string' ? d : JSON.stringify(d));
 const istMs = (s?: string | null) => {
