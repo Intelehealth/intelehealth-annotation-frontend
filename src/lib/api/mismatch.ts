@@ -296,9 +296,10 @@ export interface DashboardProgramme { _id: string; name: string; icon?: string; 
 /**
  * Run measures (backend ai-metrics RUN_KEYS), over scored visits with stored AI runs (since 6 Dec 2026): runTop* = top-k at the
  * place the doctor saw (pickedRank) on that base; run1Top* = a picked diagnosis was in run 1's top k; multiRun = 2+ runs;
- * listChanged = names or order changed between runs. Optional: older backends do not send them.
+ * listChanged = names or order changed between runs, split into newDxRun (a new diagnosis entered a later run) and orderOnly.
+ * Optional: older backends do not send them.
  */
-export interface RunCounts { runScored: number; runTop1: number; runTop3: number; runTop5: number; run1Top1: number; run1Top3: number; run1Top5: number; multiRun: number; listChanged: number }
+export interface RunCounts { runScored: number; runTop1: number; runTop3: number; runTop5: number; run1Top1: number; run1Top3: number; run1Top5: number; multiRun: number; listChanged: number; newDxRun?: number; orderOnly?: number }
 export interface DxAgg extends Partial<RunCounts> { name: string; visits: number; scored: number; picked: number; top1: number; top3: number; top5: number; addedNonAi: number; equivalent: number }
 export type ChangeType = 'dose' | 'frequency' | 'duration' | 'instructions' | 'not_in_prescription' | 'no_visible_difference';
 export interface AiMetrics {

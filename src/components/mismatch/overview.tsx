@@ -64,7 +64,7 @@ function Kpi({ label, n, of, prev, better, lead, value, note, href }: {
 
 type Period = { label: string; visits: number; scored: number; top1: number; top3: number; top5: number; ttx: number; kept: number; changed: number; gap: boolean;
   /** Run measures (scored visits with stored AI runs, since 6 Dec 2026). */
-  runScored: number; runTop1: number; runTop5: number; run1Top1: number; run1Top5: number };
+  runScored: number; runTop1: number; runTop5: number; run1Top1: number; run1Top5: number; multiRun: number; newDxRun: number; orderOnly: number };
 
 const monday = (ymd: string) => {
   const d = new Date(`${ymd}T00:00:00Z`);
@@ -85,10 +85,11 @@ function periods(byDay: DashboardData['ai']['byDay']): { rows: Period[]; weekly:
   const map = new Map<string, Period>();
   for (const d of days) {
     const k = weekly ? monday(d.name) : d.name;
-    const g = map.get(k) ?? { label: k, visits: 0, scored: 0, top1: 0, top3: 0, top5: 0, ttx: 0, kept: 0, changed: 0, gap: false, runScored: 0, runTop1: 0, runTop5: 0, run1Top1: 0, run1Top5: 0 };
+    const g = map.get(k) ?? { label: k, visits: 0, scored: 0, top1: 0, top3: 0, top5: 0, ttx: 0, kept: 0, changed: 0, gap: false, runScored: 0, runTop1: 0, runTop5: 0, run1Top1: 0, run1Top5: 0, multiRun: 0, newDxRun: 0, orderOnly: 0 };
     g.visits += d.visits; g.scored += d.scored; g.top1 += d.top1; g.top3 += d.top3; g.top5 += d.top5;
     g.ttx += d.ttxGenerated; g.kept += d.casesUnchanged; g.changed += d.casesChanged;
     g.runScored += d.runScored ?? 0; g.runTop1 += d.runTop1 ?? 0; g.runTop5 += d.runTop5 ?? 0; g.run1Top1 += d.run1Top1 ?? 0; g.run1Top5 += d.run1Top5 ?? 0;
+    g.multiRun += d.multiRun ?? 0; g.newDxRun += d.newDxRun ?? 0; g.orderOnly += d.orderOnly ?? 0;
     map.set(k, g);
   }
   const rows = [...map.values()].sort((a, b) => a.label.localeCompare(b.label));
@@ -374,6 +375,13 @@ export function OverviewTab({ data, prev, prevLabel, base, onTab }: {
             <Trend rows={runRows} weekly={weekly} base={(r) => r.runScored} gapNote={(r) => `${r.runScored} with runs`}
               lines={[{ key: 'runTop5', label: 'Top 5 · where picked', color: 'var(--foreground)' }, { key: 'run1Top5', label: 'Top 5 · run 1', color: '#8a9099', dash: true },
                 { key: 'runTop1', label: 'Top 1 · where picked', color: 'var(--data)' }, { key: 'run1Top1', label: 'Top 1 · run 1', color: 'var(--data)', dash: true }]} />
+          </Card>
+        )}
+        {runRows.length >= 2 && (
+          <Card title="How much the note changes the AI's answer" meta={`${weekly ? 'Weekly' : 'Daily'} · % of scored visits with AI runs`}>
+            <Trend rows={runRows} weekly={weekly} base={(r) => r.runScored} gapNote={(r) => `${r.runScored} with runs`}
+              lines={[{ key: 'multiRun', label: '2+ AI runs', color: 'var(--foreground)' }, { key: 'newDxRun', label: 'New diagnosis in a later run', color: 'var(--data)' },
+                { key: 'orderOnly', label: 'Order changed only', color: '#8a9099', dash: true }]} />
           </Card>
         )}
 
