@@ -87,6 +87,8 @@
   --surface: #ffffff;
   --raised: #f7f8fa;
   --active: #e6e9ee;
+  /* doctor-flag pill + visit banner (neutral purple, 8 Dec 2026) */
+  --flag-bg: #f3effd; --flag-line: #cdbdf3; --flag-ink: #5b2aa6;
   --rule: #eef0f3;
   --control: #cfd5dd;
   --faint: #6b7280;
@@ -144,6 +146,7 @@
   color-scheme: dark;
   --c-navy: #bfdbfe; --c-blue: #2563eb; --c-sky: #60a5fa; --c-light: #1e3a5f; --c-slate: #64748b; --c-teal: #2dd4bf; --c-ink: #cbd5e1;
   --ground: #000000; --surface: #111111; --raised: #1a1a1a; --active: #222222; --rule: #1c1c1c; --control: #444444;
+  --flag-bg: #221a33; --flag-line: #4f3c7a; --flag-ink: #cdb9ff;
   --faint: #949494; --data: #6f9ef0; --data-soft: #1b2a42; --good: #3fc07a; --bad: #e5566f;
   --pill-pos-bg: #172a1d; --pill-pos-ink: #3fc07a; --pill-neg-bg: #2c1a20; --pill-neg-ink: #e5566f;
   --pill-warn-bg: #2a2210; --pill-warn-ink: #f0b75a; --pill-n-bg: #222222; --pill-n-ink: #cccccc; --grid: #2b2b2b;
@@ -1119,6 +1122,7 @@ iframe {
 .dark .bg-\[\#111418\] { background-color: var(--data); }
 .dark .bg-\[\#59616c\] { background-color: var(--active); }
 .dark .bg-\[\#F5F6FF\] { background-color: color-mix(in oklab, #F5F6FF 14%, var(--surface)); }
+.dark .bg-\[\#d9e5f7\] { background-color: color-mix(in oklab, #d9e5f7 14%, var(--surface)); }
 .dark .bg-\[\#e6e9ee\] { background-color: color-mix(in oklab, #e6e9ee 6%, var(--surface)); }
 .dark .bg-\[\#e8effb\] { background-color: color-mix(in oklab, #e8effb 14%, var(--surface)); }
 .dark .bg-\[\#eef0f3\] { background-color: color-mix(in oklab, #eef0f3 6%, var(--surface)); }
@@ -1141,6 +1145,7 @@ iframe {
 .dark .text-\[\#0B1020\] { color: color-mix(in oklab, #0B1020 45%, #ffffff); }
 .dark .text-\[\#111418\] { color: var(--foreground); }
 .dark .text-\[\#111827\] { color: color-mix(in oklab, #111827 45%, #ffffff); }
+.dark .text-\[\#14417f\] { color: color-mix(in oklab, #14417f 45%, #ffffff); }
 .dark .text-\[\#1d5fbf\] { color: color-mix(in oklab, #1d5fbf 60%, #ffffff); }
 .dark .text-\[\#247b50\] { color: color-mix(in oklab, #247b50 60%, #ffffff); }
 .dark .text-\[\#374151\] { color: var(--foreground); }
