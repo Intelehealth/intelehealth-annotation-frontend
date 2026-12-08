@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import type { ReactNode } from 'react';
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { Empty, Section } from '@/components/dashboard/kpi';
 import { pct, timeAgo } from '@/components/dashboard/format';
@@ -242,53 +243,33 @@ function ConfidenceTable({ rows }: { rows: DashboardData['confidence'] }) {
   );
 }
 
-/** Deterministic diagnosis patterns: ranked AI→doctor pairs, agreement per AI #1, specialty split, confidence calibration. */
-export function DiagnosisPatterns({ data }: { data: DashboardData }) {
-  return (
-    <div className="space-y-6">
-      <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Diagnosis patterns</h3>
-      <Section
-        title="Is the AI's confidence label calibrated?"
-        description={`All AI suggestions #1–#5 · ${fuLabel(data)}`}
-      >
-        <ConfidenceTable rows={data.confidence} />
-      </Section>
-      <div className="grid gap-6 lg:grid-cols-2">
-        <Section title="Most common misses" description={`AI #1 → doctor · not in top 5 · ${fuLabel(data)}`}>
-          <PairList items={data.mismatchPairs.missed} empty="No misses in this range." m="pair_missed" />
-        </Section>
-        <Section title="Most common “right list, wrong order”" description={`AI #1 → doctor · picked #2–#5 · ${fuLabel(data)}`}>
-          <PairList items={data.mismatchPairs.rankedLower} empty="None in this range." m="pair_lower" />
-        </Section>
+/** Deterministic diagnosis patterns, one entry per section (dashboard v2 folds each into "More on diagnosis"). */
+export function diagnosisPatternParts(data: DashboardData): { id: string; title: string; description: string; node: ReactNode }[] {
+  return [
+    { id: 'confidence', title: "Is the AI's confidence label calibrated?", description: `All AI suggestions #1–#5 · ${fuLabel(data)}`, node: <ConfidenceTable rows={data.confidence} /> },
+    { id: 'misses', title: 'Most common misses', description: `AI #1 → doctor · not in top 5 · ${fuLabel(data)}`, node: <PairList items={data.mismatchPairs.missed} empty="No misses in this range." m="pair_missed" /> },
+    { id: 'wrong-order', title: 'Most common “right list, wrong order”', description: `AI #1 → doctor · picked #2–#5 · ${fuLabel(data)}`, node: <PairList items={data.mismatchPairs.rankedLower} empty="None in this range." m="pair_lower" /> },
+    { id: 'ai-first', title: 'When the AI says X first, how often does the doctor agree?', description: `Per AI #1 Dx · ${fuLabel(data)}`, node: <GroupTable rows={data.aiTop1Agreement} first="AI's #1 diagnosis" dim={(name) => ({ aiTop1: name })} /> },
+    { id: 'specialty', title: 'By specialty', description: fuLabel(data), node: data.specialties.length === 0 ? <Empty>Nothing in this range.</Empty> : (
+      <div className="overflow-x-auto">
+        <table className="w-full text-sm">
+          <thead className="bg-slate-50 text-left text-xs text-muted-foreground">
+            <tr><th className={th}>Specialty</th><th className={thR}>Visits</th><th className={thR}>Top 5</th><th className={thR}>#1</th><th className={thR}>MRR</th><th className={thR}>AI meds used</th></tr>
+          </thead>
+          <tbody className="divide-y">
+            {data.specialties.map((r) => (
+              <tr key={r.name}>
+                <td className={td}>{displayName(r.name)}</td>
+                <td className={tdR}><Drill spec={{ m: 'dx_scored', specialty: r.name }} label={`${displayName(r.name)} · visits`}>{r.visits.toLocaleString()}</Drill></td>
+                <td className={tdR}><Drill spec={{ m: 'top5', specialty: r.name }} label={`${displayName(r.name)} · in top 5`}>{pct(rate(r.top5, r.visits))}</Drill></td>
+                <td className={tdR}><Drill spec={{ m: 'top1', specialty: r.name }} label={`${displayName(r.name)} · #1`}>{pct(rate(r.top1, r.visits))}</Drill></td>
+                <td className={tdR}>{r.mrr.toFixed(2)}</td>
+                <td className={tdR}>{r.ttxVisits ? <Drill spec={{ m: 'ttx_used', specialty: r.name }} label={`${displayName(r.name)} · AI medicines used`}>{pct(rate(r.ttxUsed, r.ttxVisits))}</Drill> : '—'}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       </div>
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-        <Section title="When the AI says X first, how often does the doctor agree?" description={`Per AI #1 Dx · ${fuLabel(data)}`}>
-          <GroupTable rows={data.aiTop1Agreement} first="AI's #1 diagnosis" dim={(name) => ({ aiTop1: name })} />
-        </Section>
-        <Section title="By specialty" description={fuLabel(data)}>
-          {data.specialties.length === 0 ? <Empty>Nothing in this range.</Empty> : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead className="bg-slate-50 text-left text-xs text-muted-foreground">
-                  <tr><th className={th}>Specialty</th><th className={thR}>Visits</th><th className={thR}>Top 5</th><th className={thR}>#1</th><th className={thR}>MRR</th><th className={thR}>AI meds used</th></tr>
-                </thead>
-                <tbody className="divide-y">
-                  {data.specialties.map((r) => (
-                    <tr key={r.name}>
-                      <td className={td}>{displayName(r.name)}</td>
-                      <td className={tdR}><Drill spec={{ m: 'dx_scored', specialty: r.name }} label={`${displayName(r.name)} · visits`}>{r.visits.toLocaleString()}</Drill></td>
-                      <td className={tdR}><Drill spec={{ m: 'top5', specialty: r.name }} label={`${displayName(r.name)} · in top 5`}>{pct(rate(r.top5, r.visits))}</Drill></td>
-                      <td className={tdR}><Drill spec={{ m: 'top1', specialty: r.name }} label={`${displayName(r.name)} · #1`}>{pct(rate(r.top1, r.visits))}</Drill></td>
-                      <td className={tdR}>{r.mrr.toFixed(2)}</td>
-                      <td className={tdR}>{r.ttxVisits ? <Drill spec={{ m: 'ttx_used', specialty: r.name }} label={`${displayName(r.name)} · AI medicines used`}>{pct(rate(r.ttxUsed, r.ttxVisits))}</Drill> : '—'}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </Section>
-      </div>
-    </div>
-  );
+    ) },
+  ];
 }

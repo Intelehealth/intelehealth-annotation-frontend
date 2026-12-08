@@ -17,13 +17,13 @@ import { cn } from '@/lib/utils';
 import { displayName } from '@/lib/format-display';
 import { LABEL } from '@/lib/dashboard-labels';
 import { trendWeekly } from '@/lib/trend-grain';
+import { LOW_N } from './diagnosis-v2';
 import { MIN_DOCTOR_N } from '@/lib/dashboard-tables';
 import { doctorLabel, type AiHeadline, type DashboardData, type DxAgg } from '@/lib/api/mismatch';
 import { Drill, useDrill } from './drill-link';
 import { useWrittenView } from './dx-view';
 import type { DrillSpec } from '@/lib/drill';
 import { partsTip, tipLabel, trendTip } from '@/lib/chart-tooltip';
-import { emptyRingTip, GENERAL_COLOR, PAED_COLOR, paedRings, sliceDash, sliceMidAngle, sliceTip } from '@/lib/paed-rings';
 import { barTop, FloatingTip, inSection, useFloatingTip } from './chart-tip';
 
 type TabKey = 'diagnosis' | 'doctors' | 'treatment';
@@ -33,11 +33,13 @@ const pctText = (v: number | null) => (v === null ? '—' : `${v.toFixed(1)}%`);
 const perCase = (n?: number, d?: number) => (n !== undefined && d ? (n / d).toFixed(1) : '—');
 
 /** One KPI: value, delta in points vs the previous period, coloured by which direction is good. */
-function Kpi({ label, n, of, prev, better, lead, value, note, href }: {
+function Kpi({ label, n, of, prev, better, lead, value, note, href, onOpen }: {
   label: ReactNode; n?: number; of?: number; prev?: { n: number; of: number } | null; better?: 'up' | 'down';
   lead?: boolean; value?: string; note?: ReactNode;
   /** #20: members open the visits behind the number in the mismatch queue. */
   href?: string;
+  /** v2 C-1: the number's home is another tab (top 1 / top 5 -> Diagnosis headline). */
+  onOpen?: { label: string; go: () => void };
 }) {
   const cur = n !== undefined && of !== undefined ? pct(n, of) : null;
   const was = prev ? pct(prev.n, prev.of) : null;
@@ -54,9 +56,10 @@ function Kpi({ label, n, of, prev, better, lead, value, note, href }: {
         {d !== null && was !== null && <>vs {was.toFixed(1)}% · </>}
         {note ?? (n !== undefined && of !== undefined ? `${fmt(n)} of ${fmt(of)}` : null)}
       </div>
-      {href && <div className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-blue-700 group-hover:underline">Open visits <ArrowRight className="h-3 w-3" /></div>}
+      {(onOpen || href) && <div className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-blue-700 group-hover:underline">{onOpen ? onOpen.label : 'Open visits'} <ArrowRight className="h-3 w-3" /></div>}
     </>
   );
+  if (onOpen) return <button type="button" onClick={onOpen.go} className="group -ml-px -mt-px block min-w-0 border-l border-t border-border px-5 py-4 text-left hover:bg-raised">{body}</button>;
   return href
     ? <Link href={href} className="group -ml-px -mt-px block min-w-0 border-l border-t border-border px-5 py-4 hover:bg-raised">{body}</Link>
     : <div className="-ml-px -mt-px min-w-0 border-l border-t border-border px-5 py-4">{body}</div>;
@@ -135,12 +138,16 @@ function Trend({ rows: allRows, weekly, lines, base, gapNote }: {
   const y = (p: number) => T + (1 - p / 100) * (H - T - B);
   // B1: label every slot unless labels would really collide at the measured width (~46 px per label).
   const every = Math.max(1, Math.ceil(46 / step));
+  // v2 A6: a period under LOW_N visits is a hollow dot off the line, so a tiny day never steers it; under 2
+  // periods at LOW_N+, no line at all. Outages (no AI list) still break the line.
+  const lineOk = rows.filter((r) => !r.gap && base(r) >= LOW_N).length >= 2;
+  const onLine = (r: Period) => lineOk && !r.gap && base(r) >= LOW_N;
   const path = (key: keyof Period) => {
     let d = ''; let pen = false;
     rows.forEach((r, i) => {
-      const b = base(r);
-      if (r.gap || !b) { pen = false; return; }
-      d += `${pen ? 'L' : 'M'}${x(i).toFixed(1)},${y((100 * (r[key] as number)) / b).toFixed(1)}`; pen = true;
+      if (r.gap) { pen = false; return; }
+      if (!onLine(r)) return;
+      d += `${pen ? 'L' : 'M'}${x(i).toFixed(1)},${y((100 * (r[key] as number)) / base(r)).toFixed(1)}`; pen = true;
     });
     return d;
   };
@@ -150,6 +157,7 @@ function Trend({ rows: allRows, weekly, lines, base, gapNote }: {
     <div ref={ref}>
       <div className="mb-2 flex flex-wrap gap-4 text-xs text-muted-foreground">
         {lines.map((l) => <span key={l.label} className="inline-flex items-center gap-1.5"><i className="inline-block h-0.5 w-3.5" style={{ background: l.color, opacity: l.dash ? 0.7 : 1 }} />{l.label}</span>)}
+        {rows.some((r) => !r.gap && !onLine(r)) && <span className="inline-flex items-center gap-1.5"><svg width="14" height="10" aria-hidden><circle cx="7" cy="5" r="3.5" fill="none" stroke="var(--muted-foreground)" strokeWidth="1.5" /></svg>under {LOW_N} visits</span>}
       </div>
       {W === 0 ? <div style={{ height: H }} aria-hidden /> : <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} role="group" aria-label={`Trend of ${lines.map((l) => l.label).join(', ')}`} className="block">
         {[0, 25, 50, 75, 100].map((g) => (
@@ -169,7 +177,9 @@ function Trend({ rows: allRows, weekly, lines, base, gapNote }: {
               </>
             ) : base(r) ? lines.map((l) => {
               const v = (100 * (r[l.key] as number)) / base(r);
-              return <circle key={l.label} cx={x(i)} cy={y(v)} r={i === activeI ? 4 : 2.5} fill={l.color} />;
+              return onLine(r)
+                ? <circle key={l.label} cx={x(i)} cy={y(v)} r={i === activeI ? 4 : 2.5} fill={l.color} />
+                : <circle key={l.label} cx={x(i)} cy={y(v)} r={4} fill="var(--surface)" stroke={l.color} strokeWidth={1.5} opacity={0.55} />;
             }) : null}
             {(rows.length - 1 - i) % every === 0 && (
               <>
@@ -219,62 +229,6 @@ function RankBar({ g }: { g: DxAgg }) {
   );
 }
 
-/**
- * Paediatric vs general as three concentric rings (outer -> inner: Cases, AI top 5, AI medicine
- * kept), each split Paediatric | General of its own total; centre = visits. Counts are the
- * headline's, i.e. the table's (src/lib/paed-rings.ts). Slices are focusable; hover / focus / tap
- * shows the shared tip. A ring with no cases is drawn neutral and its tip gives 0.
- */
-function PaedRings({ ph, ah }: { ph: AiHeadline; ah: AiHeadline }) {
-  const rings = paedRings(ph, ah);
-  const { shown, bind } = useFloatingTip();
-  const active = shown?.target.getAttribute('data-slice') ?? null;
-  const S = 152, c = S / 2, W = 14, GAP = 4;
-  const radius = (k: number) => c - W / 2 - 2 - k * (W + GAP);
-  const at = (r: number, a: number) => (m: Element) => {
-    const s = ownerSvg(m)!.getBoundingClientRect();
-    return { x: s.left + c + r * Math.sin(a), y: s.top + c - r * Math.cos(a) };
-  };
-  return (
-    <div className="w-[152px] shrink-0">
-      <svg width={S} height={S} viewBox={`0 0 ${S} ${S}`} role="group" aria-label="Paediatric vs general rings" className="block">
-        {rings.map((ring, k) => {
-          const r = radius(k);
-          const circ = 2 * Math.PI * r;
-          if (!ring.total) {
-            const t = emptyRingTip(ring);
-            return <circle key={ring.key} data-slice={ring.key} cx={c} cy={c} r={r} fill="none" stroke="var(--rule)" strokeWidth={active === ring.key ? W + 3 : W}
-              tabIndex={0} aria-label={tipLabel(t)} className="outline-none" {...bind(t, inSection, at(r, 0))} />;
-          }
-          return (
-            <g key={ring.key} transform={`rotate(-90 ${c} ${c})`}>
-              {ring.slices.map((s, i) => {
-                const d = sliceDash(ring, i, circ);
-                if (!d) return null;
-                const id = `${ring.key}-${s.group}`;
-                const t = sliceTip(ring, s);
-                return <circle key={id} data-slice={id} cx={c} cy={c} r={r} fill="none" stroke={s.color} strokeWidth={active === id ? W + 3 : W}
-                  strokeDasharray={`${d[0]} ${d[1]}`} strokeDashoffset={d[2]} tabIndex={0} aria-label={tipLabel(t)} className="outline-none"
-                  {...bind(t, inSection, at(r, sliceMidAngle(ring, i)))} />;
-              })}
-            </g>
-          );
-        })}
-        <text x={c} y={c + 2} textAnchor="middle" fontSize={18} fontWeight={600} fill="var(--foreground)" className="tabular-nums">{fmt(rings[0].total)}</text>
-        <text x={c} y={c + 16} textAnchor="middle" fontSize={11} fill="var(--muted-foreground)">visits</text>
-      </svg>
-      <div className="mt-2 space-y-1 text-xs text-muted-foreground">
-        <div className="flex gap-3">
-          <span className="inline-flex items-center gap-1.5"><i className="inline-block h-2.5 w-2.5 rounded-sm" style={{ background: PAED_COLOR }} />Paediatric</span>
-          <span className="inline-flex items-center gap-1.5"><i className="inline-block h-2.5 w-2.5 rounded-sm" style={{ background: GENERAL_COLOR }} />General</span>
-        </div>
-        {rings.map((ring, k) => <div key={ring.key}><span className="text-faint">{['Outer', 'Middle', 'Inner'][k]}</span> · {ring.label}</div>)}
-      </div>
-      <FloatingTip shown={shown} />
-    </div>
-  );
-}
-
 const pv = (h: AiHeadline) => [
   ['Visits', fmt(h.visits)],
   ['In the top 5', pctText(pct(h.top5, h.dxScored))],
@@ -300,7 +254,6 @@ export function OverviewTab({ data, prev, prevLabel, base, onTab }: {
   const p = prev?.ai.headline.all ?? null;
   const P = (n: (x: AiHeadline) => number, of: (x: AiHeadline) => number) => (p ? { n: n(p), of: of(p) } : null);
   const { rows, weekly } = useMemo(() => periods(data.ai.byDay), [data]);
-  const runRows = useMemo(() => rows.filter((r) => r.runScored > 0), [rows]);
   const fails = useMemo(() => [...data.ai.byDx].filter((g) => g.scored > 0 && g.scored - g.top1 > 0)
     .sort((a, b) => (b.scored - b.top1) - (a.scored - a.top1) || a.name.localeCompare(b.name)), [data]);
   const pairs = data.ai.equivalent?.pairs ?? [];
@@ -327,9 +280,9 @@ export function OverviewTab({ data, prev, prevLabel, base, onTab }: {
           <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6">
             <Kpi label={LABEL.dxGenerated} n={h.dxGenerated} of={h.visits} prev={P((x) => x.dxGenerated, (x) => x.visits)} better="up" href={dh({ m: 'dx_generated' }, LABEL.dxGenerated)} />
             {/* P7: widest net first, 5 -> 3 -> 1 */}
-            <Kpi lead label={LABEL.top5} n={h.top5} of={h.dxScored} prev={P((x) => x.top5, (x) => x.dxScored)} better="up" href={dh({ m: 'top5' }, LABEL.top5)} />
+            <Kpi lead label={LABEL.top5} n={h.top5} of={h.dxScored} prev={P((x) => x.top5, (x) => x.dxScored)} better="up" onOpen={{ label: 'Diagnosis', go: () => onTab('diagnosis') }} />
             <Kpi label={LABEL.top3} n={h.top3} of={h.dxScored} prev={P((x) => x.top3, (x) => x.dxScored)} better="up" href={dh({ m: 'top3' }, LABEL.top3)} />
-            <Kpi label={LABEL.top1} n={h.top1} of={h.dxScored} prev={P((x) => x.top1, (x) => x.dxScored)} better="up" href={dh({ m: 'top1' }, LABEL.top1)} />
+            <Kpi label={LABEL.top1} n={h.top1} of={h.dxScored} prev={P((x) => x.top1, (x) => x.dxScored)} better="up" onOpen={{ label: 'Diagnosis', go: () => onTab('diagnosis') }} />
             <Kpi label={LABEL.dxAdded} n={h.dxAddedNonAi} of={h.dxScored} prev={P((x) => x.dxAddedNonAi, (x) => x.dxScored)} better="down" href={dh({ m: 'dx_added' }, LABEL.dxAdded)} />
             <Kpi label="AI diagnoses selected per case" value={perCase(h.patterns?.dxAiSelected, h.patterns?.dxScored)}
               note={`${fmt(h.patterns?.dxAiSelected ?? 0)} AI diagnoses${perCase(p?.patterns?.dxAiSelected, p?.patterns?.dxScored) !== '—' ? ` · was ${perCase(p?.patterns?.dxAiSelected, p?.patterns?.dxScored)}` : ''}`} />
@@ -371,21 +324,6 @@ export function OverviewTab({ data, prev, prevLabel, base, onTab }: {
           <Trend rows={rows} weekly={weekly} base={(r) => r.scored} gapNote={(r) => `${r.scored} of ${r.visits}`}
             lines={[{ key: 'top5', label: 'In the top 5', color: 'var(--foreground)' }, { key: 'top3', label: 'In the top 3', color: '#8a9099', dash: true }, { key: 'top1', label: "AI's #1", color: 'var(--data)' }]} />
         </Card>
-
-        {runRows.length >= 2 && (
-          <Card title="First answer vs where the doctor picked" meta={`${weekly ? 'Weekly' : 'Daily'} · % of scored visits with AI runs`}>
-            <Trend rows={runRows} weekly={weekly} base={(r) => r.runScored} gapNote={(r) => `${r.runScored} with runs`}
-              lines={[{ key: 'runTop5', label: 'Top 5 · where picked', color: 'var(--foreground)' }, { key: 'run1Top5', label: 'Top 5 · run 1', color: '#8a9099', dash: true },
-                { key: 'runTop1', label: 'Top 1 · where picked', color: 'var(--data)' }, { key: 'run1Top1', label: 'Top 1 · run 1', color: 'var(--data)', dash: true }]} />
-          </Card>
-        )}
-        {runRows.length >= 2 && (
-          <Card title="How much the note changes the AI's answer" meta={`${weekly ? 'Weekly' : 'Daily'} · % of scored visits with AI runs`}>
-            <Trend rows={runRows} weekly={weekly} base={(r) => r.runScored} gapNote={(r) => `${r.runScored} with runs`}
-              lines={[{ key: 'multiRun', label: '2+ AI runs', color: 'var(--foreground)' }, { key: 'newDxRun', label: 'New diagnosis in a later run', color: 'var(--data)' },
-                { key: 'orderOnly', label: 'Order changed only', color: '#8a9099', dash: true }]} />
-          </Card>
-        )}
 
         <Card title="Treatment over time" meta={`${weekly ? 'Weekly' : 'Daily'} · % of TTx cases`}>
           <Trend rows={rows} weekly={weekly} base={(r) => r.ttx} gapNote={(r) => `${r.ttx} TTx cases`}
@@ -434,10 +372,8 @@ export function OverviewTab({ data, prev, prevLabel, base, onTab }: {
         </Card>
 
         <Card title={LABEL.paedVsGeneral} meta={`Paediatric = age ${data.ai.headline.paediatricMaxAge} or under · ${base}`}>
-          {/* Rings left, table right when the card is wide enough; stacked (rings first) otherwise. */}
-          <div className="flex flex-wrap items-start gap-x-6 gap-y-4">
-          <PaedRings ph={ph} ah={ah} />
-          <div className="min-w-[240px] flex-1">
+          {/* A16 (Shaurya, 8 Dec): the rings are dropped, the table stays. */}
+          <div>
           <div className="grid grid-cols-[minmax(0,1fr)_auto_auto] gap-x-4 gap-y-1.5 text-sm">
             <span /><span className="text-right text-xs text-muted-foreground">Paediatric</span><span className="text-right text-xs text-muted-foreground">General</span>
             {pv(ph).map(([l, v], i) => (
@@ -452,7 +388,6 @@ export function OverviewTab({ data, prev, prevLabel, base, onTab }: {
             const gap = (pct(ph.top1, ph.dxScored) ?? 0) - (pct(ah.top1, ah.dxScored) ?? 0);
             return Math.abs(gap) >= 1 ? <p className="mt-2 text-[13px] text-muted-foreground">{gap > 0 ? 'General' : 'Paediatric'} visits trail by {Math.abs(gap).toFixed(0)} pts at #1.</p> : null;
           })()}
-          </div>
           </div>
         </Card>
 

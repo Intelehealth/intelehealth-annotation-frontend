@@ -150,7 +150,7 @@
   --foreground: #ffffff; --card-foreground: #ffffff; --popover-foreground: #ffffff;
   --primary: #ffffff; --primary-foreground: #111111; --secondary-foreground: #ffffff;
   --muted-foreground: #b4b4b4; --accent-foreground: #ffffff; --border: #2e2e2e;
-  --chart-2: #ffffff; --sidebar-foreground: #b4b4b4; --sidebar-primary: #ffffff; --sidebar-primary-foreground: #111111;
+  --chart-2: #ffffff; --chart-4: #4a4f57; --sidebar-foreground: #b4b4b4; --sidebar-primary: #ffffff; --sidebar-primary-foreground: #111111;
   --sidebar-accent-foreground: #ffffff; --sidebar-border: #2e2e2e;
 }
 
