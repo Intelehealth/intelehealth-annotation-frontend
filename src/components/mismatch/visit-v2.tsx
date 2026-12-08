@@ -151,7 +151,7 @@ export function Summary({ lines }: { lines: [string, ReactNode][] }) {
   );
 }
 
-function Likelihood({ label }: { label?: string | null }) {
+export function Likelihood({ label }: { label?: string | null }) {
   const w = likelihoodWidth(label);
   if (!label) return null;
   return (

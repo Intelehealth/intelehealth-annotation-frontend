@@ -1142,6 +1142,7 @@ iframe {
 .dark .decoration-\[\#c0392b\] { text-decoration-color: color-mix(in oklab, #c0392b 60%, #ffffff); }
 .dark .divide-\[\#eef0f3\] > :not(:last-child) { border-color: var(--border); }
 .dark .outline-\[\#d9dee5\] { outline-color: var(--border); }
+.dark .ring-\[\#d9dee5\] { --tw-ring-color: var(--border); }
 .dark .text-\[\#0B1020\] { color: color-mix(in oklab, #0B1020 45%, #ffffff); }
 .dark .text-\[\#111418\] { color: var(--foreground); }
 .dark .text-\[\#111827\] { color: color-mix(in oklab, #111827 45%, #ffffff); }
