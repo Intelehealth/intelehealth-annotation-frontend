@@ -8,16 +8,16 @@ import { VisitImages } from '@/components/mismatch/visit-images';
 import { ageLabel, displayName } from '@/lib/format-display';
 import { missingForDone, NO_REASON_VERDICTS, offeredSections } from '@/lib/review-rules';
 import { dxQuestion, dxSentence, INSUFFICIENT, txQuestion, txSentence } from '@/lib/visit-v2-logic';
-import { Bold, Chips, KeysHelp, MatchTable, SecH, Summary, TreatmentDiff, VerdictGroup, VitalsCard } from '@/components/mismatch/visit-v2';
-import { AiRuns } from '@/components/mismatch/ai-runs';
-import { showRuns } from '@/lib/ai-runs';
+import { Bold, Chips, KeysHelp, SecH, Summary, TreatmentDiff, VerdictGroup, VitalsCard } from '@/components/mismatch/visit-v2';
+import { AiDxRuns } from '@/components/mismatch/ai-dx-runs';
+import { buildPanels, defaultRun, runsToShow, type Pick } from '@/lib/ai-dx-runs';
 import { noteSections } from '@/lib/note-sections';
 import { Card, NoteBlock, Pill } from '@/components/mismatch/visit-layout';
 import Link from 'next/link';
 import { friendlyError } from '@/components/mismatch/shared';
 import {
   DDX_REASONS, DDX_VERDICTS, doctorLabel, EQUIV_REASON_LABEL, EQUIV_REASONS, mismatchAPI, parseView, RULE_LABEL, SOURCE_LABEL, TTX_REASONS, TTX_VERDICTS,
-  type OtherReview, type RankedDx, type Review, type ReviewInput, type VisitDetail,
+  type OtherReview, type Review, type ReviewInput, type VisitDetail,
 } from '@/lib/api/mismatch';
 import { cn } from '@/lib/utils';
 
@@ -97,7 +97,8 @@ export default function MismatchVisitPage() {
     const onKey = (e: KeyboardEvent) => {
       if (!v || e.metaKey || e.ctrlKey || e.altKey) return;
       const t = e.target as HTMLElement | null;
-      if (t?.closest('input, textarea, select, a, [contenteditable="true"]')) return;
+      if (t?.closest('input, textarea, select, a, [contenteditable="true"], [role="tab"]')) return;
+      if (e.key === 'Enter' && t?.closest('button')) return;
       if (document.querySelector('[role="dialog"]')) return;
       const need = offeredSections(v.analysis);
       const group = keyGroup && need[keyGroup] ? keyGroup : need.dx && !form.ddxVerdict ? 'dx' : need.ttx && !form.ttxVerdict ? 'ttx' : need.ttx ? 'ttx' : need.dx ? 'dx' : null;
@@ -151,14 +152,20 @@ export default function MismatchVisitPage() {
   const eqKey = eq ? eq.doctorName.toLowerCase().trim() : null;
   const ownDx = a.followUpOnly ? [] : doctorRows.filter((d) => !d.fromAi).map((d) => displayName(d.name));
   const doctorOnly = doctorRows.filter((d) => !d.fromAi && d.name.toLowerCase().trim() !== eqKey).map((d) => ({ name: displayName(d.name), sub: sub(d, 'typed by the doctor'), code: d.code && d.code !== 'NA' ? d.code : undefined }));
-  const multiRun = showRuns(v.ddx?.runs);
-  // Multi-run visit: a pick shows where the doctor picked it (run K · #r), never a second rank.
-  const pickSrc = (r: RankedDx) => [multiRun && r.picked === 'clicked' && r.pickedRun != null && r.pickedRank != null ? `run ${r.pickedRun} · #${r.pickedRank}` : null, r.rank === null ? 'not in the latest run' : null].filter(Boolean).join(' · ');
-  const matchOf = (r: RankedDx) => {
-    if (!r.picked) return null;
-    const row = doctorRows.find((d) => d.fromAi && d.name.toLowerCase().replace(/\(.*?\)/g, '').trim() === r.diagnosis.toLowerCase().replace(/\(.*?\)/g, '').trim());
-    const how = ['picked from the AI list', pickSrc(r)].filter(Boolean).join(' · ');
-    return { name: displayName(row?.name ?? r.diagnosis), sub: row ? sub(row, how) : how, code: row?.code && row.code !== 'NA' ? row.code : undefined };
+  // One "AI diagnosis runs" section: every stored run, or run 1 built from the current list for an old visit.
+  const runs = runsToShow(v.ddx?.runs, ranked, { rationale: dxRationale, conclusion: v.ddx?.conclusion, furtherQuestions: v.ddx?.furtherQuestions });
+  const editedSet = new Set((v.ddx?.picked ?? []).filter((p) => p.modified).map((p) => p.diagnosis.toLowerCase().trim()));
+  const picks: Pick[] = ranked.filter((r) => r.picked).map((r) => ({
+    name: r.diagnosis, kind: r.picked!, run: r.pickedRun ?? null, rank: r.pickedRank ?? r.rank, edited: editedSet.has(r.diagnosis.toLowerCase().trim()),
+  }));
+  const panels = buildPanels(runs, picks, eq ? { aiRank: eq.aiRank } : null);
+  const multiRun = runs.length >= 2;
+  const bare = (x: string) => x.toLowerCase().replace(/\(.*?\)/g, '').trim();
+  const doctorCell = (p: Pick) => {
+    const row = doctorRows.find((d) => d.fromAi && bare(d.name) === bare(p.name));
+    const how = p.kind === 'name' ? 'typed by the doctor · same name as AI'
+      : ['picked from the AI list', multiRun && p.run != null ? `run ${p.run}` : null, p.rank != null ? `#${p.rank}` : null].filter(Boolean).join(' · ');
+    return { name: displayName(row?.name ?? p.name), sub: row ? sub(row, how) : how, code: row?.code && row.code !== 'NA' ? row.code : undefined };
   };
   const facts = {
     followUpOnly: a.followUpOnly, ddxAvailable: a.ddxAvailable, bestRank: a.ddxBestRank,
@@ -260,23 +267,13 @@ export default function MismatchVisitPage() {
                   {fuSoon && fu && <> <Pill tone="warn">Follow-up {fu.inDays === 0 ? 'today' : `in ${fu.inDays} day${fu.inDays === 1 ? '' : 's'}`}</Pill></>}</span>],
               ]} />
 
-              {/* V13 diagnosis match table + its verdict */}
+              {/* One "AI diagnosis runs" section (runs, AI ↔ doctor per run) + the diagnosis verdict */}
               <section aria-label="Diagnosis" className="mb-8">
-                <SecH title="Diagnosis" sub="AI top 5 ↔ the doctor's diagnoses" />
-                {ranked.length || doctorOnly.length ? (
-                  <MatchTable ranked={ranked} matchOf={matchOf} doctorOnly={doctorOnly} why={(n) => <Why r={dxRationale(n)} />}
-                    equivalent={eq ? { aiRank: eq.aiRank, rule: RULE_LABEL[eq.rule] ?? eq.rule, doctor: { name: displayName(eq.doctorName), sub: 'typed by the doctor' } } : null} />
-                ) : <p className="text-sm text-[#59616c]">No diagnosis recorded</p>}
+                <AiDxRuns key={v.uuid} panels={panels} initialRun={defaultRun(panels)} doctor={doctorCell} typed={doctorOnly}
+                  eqDoctor={eq ? { name: displayName(eq.doctorName), sub: 'typed by the doctor', rule: RULE_LABEL[eq.rule] ?? eq.rule } : null}
+                  why={(r) => <Why r={r} />} />
                 {rankLost.length > 0 && <p className="mt-2 text-[13px] text-[#3d4450]"><b className="font-semibold text-[#111418]">AI, rank lost:</b> {rankLost.map((d) => displayName(d)).join(', ')}</p>}
                 {otherAi.length > 0 && <p className="mt-2 text-xs text-[#59616c]">Also listed by the AI: {otherAi.map((d) => displayName(d.diagnosis)).join(', ')}</p>}
-                {multiRun && <div className="mt-4"><AiRuns runs={v.ddx!.runs!} picked={v.ddx?.picked} flat={v.ddx?.diagnoses} /></div>}
-                {!multiRun && (v.ddx?.conclusion || (v.ddx?.furtherQuestions?.length ?? 0) > 0) && (
-                  <details className="mt-3 text-sm">
-                    <summary className="cursor-pointer text-[13px] text-[#3d4450]">AI conclusion and the questions it suggested asking</summary>
-                    {v.ddx?.conclusion && <p className="mt-2 text-[#111418]">{v.ddx.conclusion}</p>}
-                    {(v.ddx?.furtherQuestions?.length ?? 0) > 0 && <ul className="mt-2 list-disc space-y-0.5 pl-5 text-[#111418]">{v.ddx!.furtherQuestions!.map((q, i) => <li key={i}>{q}</li>)}</ul>}
-                  </details>
-                )}
                 {eq && !readOnly && (
                   <div className="mt-4 rounded-lg bg-[#f6f8fb] px-3 py-3">
                     <p className="text-base font-[650] text-[#111418]">The AI&apos;s #{eq.aiRank} says the same thing in other words. Why didn&apos;t the doctor pick it?</p>
