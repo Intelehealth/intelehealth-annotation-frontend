@@ -121,11 +121,13 @@ function useWidth<T extends HTMLElement>() {
 const ownerSvg = (m: Element) => (m as SVGElement).ownerSVGElement;
 
 /** Straight-line trend in SVG at the container width; n under each point; gaps where the AI list collapsed. */
-function Trend({ rows, weekly, lines, base, gapNote }: {
+function Trend({ rows: allRows, weekly, lines, base, gapNote }: {
   rows: Period[]; weekly: boolean; lines: { key: keyof Period; label: string; color: string; dash?: boolean }[]; base: (p: Period) => number; gapNote: (p: Period) => string;
 }) {
   const [ref, W] = useWidth<HTMLDivElement>();
   const { shown, bind } = useFloatingTip();
+  // No empty slots: a period with nothing in this chart's base is skipped, not drawn as a break (outages still break).
+  const rows = allRows.filter((r) => r.gap || base(r) > 0);
   if (rows.length < 2) return <p className="py-8 text-center text-sm text-muted-foreground">Too few points</p>;
   const H = 252, L = 40, R = 16, T = 12, B = 58;
   const step = (Math.max(W, 1) - L - R) / rows.length;

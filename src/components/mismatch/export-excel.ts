@@ -139,11 +139,12 @@ export async function exportDashboardExcel(data: DashboardData, meta: { programm
       ['2+ AI runs', ru.multiRun, share(ru.multiRun, ru.runScored)],
       ['New diagnosis in a later run', ru.newDxRun ?? 0, share(ru.newDxRun ?? 0, ru.runScored)],
       ['Order changed only', ru.orderOnly ?? 0, share(ru.orderOnly ?? 0, ru.runScored)],
+      ['Picked from a later run', ru.pickedLater ?? 0, share(ru.pickedLater ?? 0, ru.runScored)],
     ]);
     const rp = periods.filter((r) => (r.runScored ?? 0) > 0);
     block(dx, `AI runs by ${per}`, [{ header: grainHead(grain) }, { header: 'Scored with runs' }, { header: 'Top 1 · picked %', pct: true }, { header: 'Top 1 · run 1 %', pct: true },
-      { header: 'Top 5 · picked %', pct: true }, { header: 'Top 5 · run 1 %', pct: true }, { header: '2+ runs %', pct: true }, { header: 'New diagnosis in a later run %', pct: true }, { header: 'Order changed only %', pct: true }],
-    rp.map((r) => { const b = r.runScored ?? 0; return [r.name, b, share(r.runTop1 ?? 0, b), share(r.run1Top1 ?? 0, b), share(r.runTop5 ?? 0, b), share(r.run1Top5 ?? 0, b), share(r.multiRun ?? 0, b), share(r.newDxRun ?? 0, b), share(r.orderOnly ?? 0, b)]; }));
+      { header: 'Top 5 · picked %', pct: true }, { header: 'Top 5 · run 1 %', pct: true }, { header: '2+ runs %', pct: true }, { header: 'New diagnosis in a later run %', pct: true }, { header: 'Order changed only %', pct: true }, { header: 'Picked from a later run %', pct: true }],
+    rp.map((r) => { const b = r.runScored ?? 0; return [r.name, b, share(r.runTop1 ?? 0, b), share(r.run1Top1 ?? 0, b), share(r.runTop5 ?? 0, b), share(r.run1Top5 ?? 0, b), share(r.multiRun ?? 0, b), share(r.newDxRun ?? 0, b), share(r.orderOnly ?? 0, b), share(r.pickedLater ?? 0, b)]; }));
     block(dx, 'AI diagnoses that changed between runs', [{ header: 'AI diagnosis', width: 40 }, { header: 'Entered' }, { header: 'Dropped' }, { header: 'Moved' }],
       (ai.runDx ?? []).map((r) => [displayName(r.name), r.entered, r.dropped, r.moved]));
   }

@@ -49,6 +49,8 @@ export interface QueueItem {
   doctorResponded?: boolean;
   /** AI suggestions whose rank was lost to the gateway merge. */
   rankLost?: number;
+  /** Picks from run 2+, with where that name sat in run 1. */
+  laterPicks?: { diagnosis: string; pickedRun: number; pickedRank: number | null; run1Rank: number | null; status: 'same_rank' | 'moved' | 'new' }[];
   doctorDx: string[]; highlights: Highlight[];
   ttx: { exact: number; modified: number; ignored: number; added: number } | null;
   review: {
@@ -299,7 +301,7 @@ export interface DashboardProgramme { _id: string; name: string; icon?: string; 
  * listChanged = names or order changed between runs, split into newDxRun (a new diagnosis entered a later run) and orderOnly.
  * Optional: older backends do not send them.
  */
-export interface RunCounts { runScored: number; runTop1: number; runTop3: number; runTop5: number; run1Top1: number; run1Top3: number; run1Top5: number; multiRun: number; listChanged: number; newDxRun?: number; orderOnly?: number }
+export interface RunCounts { runScored: number; runTop1: number; runTop3: number; runTop5: number; run1Top1: number; run1Top3: number; run1Top5: number; multiRun: number; listChanged: number; newDxRun?: number; orderOnly?: number; pickedLater?: number }
 export interface DxAgg extends Partial<RunCounts> { name: string; visits: number; scored: number; picked: number; top1: number; top3: number; top5: number; addedNonAi: number; equivalent: number }
 export type ChangeType = 'dose' | 'frequency' | 'duration' | 'instructions' | 'not_in_prescription' | 'no_visible_difference';
 export interface AiMetrics {

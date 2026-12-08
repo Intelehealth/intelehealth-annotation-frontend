@@ -393,14 +393,15 @@ function RunsSection({ data, days, grain }: { data: DashboardData; days: DxAgg[]
         </div>
       </Section>
       <Section title="How much the note changes the AI's answer" description={`Scored visits with AI runs stored · ${fmt(r.runScored)}`}>
-        <div className="grid grid-cols-1 gap-3 px-4 py-4 sm:grid-cols-3">
+        <div className="grid grid-cols-1 gap-3 px-4 py-4 sm:grid-cols-2 xl:grid-cols-4">
           <Stat label="2+ AI runs" n={r.multiRun} of={r.runScored} ofLabel="scored with runs" drill={{ m: 'multi_run' }} />
           <Stat label="New diagnosis in a later run" n={r.newDxRun ?? 0} of={r.runScored} ofLabel="scored with runs" accent drill={{ m: 'run_new_dx' }} />
           <Stat label="Order changed only" n={r.orderOnly ?? 0} of={r.runScored} ofLabel="scored with runs" drill={{ m: 'run_order_only' }} />
+          <Stat label="Picked from a later run" n={r.pickedLater ?? 0} of={r.runScored} ofLabel="scored with runs" drill={{ m: 'run_picked_later' }} />
         </div>
         <Table empty={!rows.length} head={(
           <tr><th className={th}>{grainHead(grain)}</th><th className={thR}>Scored with runs</th><th className={thR}>Top 1 · picked</th><th className={thR}>Top 1 · run 1</th>
-            <th className={thR}>Top 5 · picked</th><th className={thR}>Top 5 · run 1</th><th className={thR}>2+ runs</th><th className={thR}>New diagnosis</th><th className={thR}>Order only</th></tr>
+            <th className={thR}>Top 5 · picked</th><th className={thR}>Top 5 · run 1</th><th className={thR}>2+ runs</th><th className={thR}>New diagnosis</th><th className={thR}>Order only</th><th className={thR}>Picked from a later run</th></tr>
         )}>
           {[...rows].map((x) => (
             <tr key={x.name}>
@@ -413,6 +414,7 @@ function RunsSection({ data, days, grain }: { data: DashboardData; days: DxAgg[]
               {cell(x, 'multi_run', x.multiRun, '2+ AI runs')}
               {cell(x, 'run_new_dx', x.newDxRun, 'new diagnosis in a later run')}
               {cell(x, 'run_order_only', x.orderOnly, 'order changed only')}
+              {cell(x, 'run_picked_later', x.pickedLater, 'picked from a later run')}
             </tr>
           ))}
         </Table>
