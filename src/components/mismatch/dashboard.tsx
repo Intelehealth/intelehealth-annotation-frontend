@@ -19,11 +19,13 @@ import { diagnosisPatternParts, DoctorProgress } from './insights';
 import { Card, DiagnosisTabV2, Seg } from './diagnosis-v2';
 import { exportDashboardExcel } from './export-excel';
 import { OverviewTab } from './overview';
+import { PaedTable } from './paed-table';
+import { periods as trendPeriods, Trend } from './trend-svg';
 import { CasePatternsSection } from './case-patterns';
 import { earlierRanges, presetRange } from '@/lib/period-range';
 import { MIN_DOCTOR_N } from '@/lib/dashboard-tables';
 import { adviceEnglish, displayName } from '@/lib/format-display';
-import { CHANGE_LABEL } from '@/lib/dashboard-labels';
+import { CHANGE_LABEL, LABEL } from '@/lib/dashboard-labels';
 import { bucketRows, type Grain } from '@/lib/trend-grain';
 import { rate, TableSearch, useRowFilter } from './shared';
 import { Drill, DrillProvider } from './drill-link';
@@ -242,7 +244,7 @@ export function MismatchDashboard({ workspaceId, programme = '', canExport = fal
           {(tab === 'annotation' || tab === 'tat') && !viewer && (
             <p className="text-xs text-muted-foreground">All visits · follow-ups included</p>
           )}
-          {tab === 'overview' && <OverviewTab data={data} prev={prevData} prevLabel={prevLabel} base={aiBase(data)} onTab={(t) => setTab(t)} />}
+          {tab === 'overview' && <OverviewTab data={data} prev={prevData} prevLabel={prevLabel} annotationOpen={!viewer} onTab={(t) => setTab(t)} />}
           {tab === 'diagnosis' && <DiagnosisTab data={data} grain={grain} setGrain={setGrain} prev={prevData} prevLabel={prevLabel} />}
           {tab === 'treatment' && <TreatmentTab data={data} grain={grain} setGrain={setGrain} prev={prevData} prevLabel={prevLabel} />}
           {tab === 'doctors' && <DoctorsTab data={data} />}
@@ -453,7 +455,9 @@ function DiagnosisTab({ data, grain, setGrain, prev, prevLabel }: { data: Dashbo
       <CasePatternsSection kind="dx" patterns={data.ai.headline.all.patterns} prev={prev?.ai.headline.all.patterns ?? null}
         prevLabel={prev ? prevLabel : null} rows={days} grain={grain} base={aiBase(data)} />
     ) },
-    ...diagnosisPatternParts(data).map((x) => ({ id: x.id, title: x.title, node: <><p className="px-5 pt-3 text-xs text-muted-foreground">{x.description}</p>{x.node}</> })),
+    ...diagnosisPatternParts(data).flatMap((x) => [{ id: x.id, title: x.title, node: <><p className="px-5 pt-3 text-xs text-muted-foreground">{x.description}</p>{x.node}</> },
+      // Overview v5: the Paediatric table's diagnosis rows sit after "Right list, wrong order".
+      ...(x.id === 'wrong-order' ? [{ id: 'paed', title: LABEL.paedVsGeneral, node: <><p className="px-5 pt-3 text-xs text-muted-foreground">Paediatric = age {data.ai.headline.paediatricMaxAge} or under · {aiBase(data)}</p><PaedTable data={data} kind="dx" /></> }] : [])]),
   ];
   return <DiagnosisTabV2 data={data} grain={grain} setGrain={setGrain} prev={prev} prevLabel={prevLabel} more={more} />;
 }
@@ -521,6 +525,7 @@ function EquivalentPanel({ data, inline = false }: { data: DashboardData; /** v2
 // ---------- Treatment ----------
 /** #14: the three case-level treatment outcomes, as tiles and by day / week / month. */
 const TTX_CASES = [
+  { key: 'casesUnchanged', m: 'ttx_unchanged', label: 'AI medicine kept as is', note: 'At least one AI medicine kept unchanged' },
   { key: 'casesChanged', m: 'ttx_changed', label: 'AI medicine changed', note: 'At least one AI medicine kept with a change' },
   { key: 'casesNotPicked', m: 'ttx_not_used', label: 'AI medications not used', note: 'At least one AI medicine not selected' },
   { key: 'casesAdded', m: 'ttx_added', label: 'Doctor added a medicine', note: 'At least one medicine the AI did not suggest' },
@@ -537,11 +542,12 @@ function TreatmentTab({ data, grain, setGrain, prev, prevLabel }: { data: Dashbo
   const meds = medSearch.filtered;
   const addedSearch = useRowFilter(data.ai.addedMedicines, byName);
   const h = data.ai.headline.all;
+  const ttxTrend = useMemo(() => trendPeriods(data.ai.byDay), [data]);
   return (
     <>
       <CasePatternsSection kind="ttx" patterns={h.patterns} prev={prev?.ai.headline.all.patterns ?? null}
         prevLabel={prev ? prevLabel : null} rows={periods} grain={grain} base={aiBase(data)} />
-      <div className="grid gap-5 md:grid-cols-3">
+      <div className="grid gap-5 sm:grid-cols-2">
         {TTX_CASES.map((c) => (
           <Section key={c.key} title={c.label} description={`${c.note} · ${aiBase(data)}`}>
             <div className="flex items-baseline gap-3 px-4 py-3">
@@ -551,7 +557,12 @@ function TreatmentTab({ data, grain, setGrain, prev, prevLabel }: { data: Dashbo
           </Section>
         ))}
       </div>
-      <Section title={`Changed / not used / added by ${grain}`} description={`% of TTx cases · ${aiBase(data)}`}
+      {/* Overview v5 moved these here until D2: no deltas (Treatment stays "Not compared"). */}
+      <div className="flex flex-wrap gap-x-6 gap-y-1 rounded-lg border bg-card px-4 py-3 text-[13px] text-muted-foreground tabular-nums">
+        <span>AI medicines per case <b className="font-semibold text-foreground">{h.ttxGenerated ? (h.aiMedicines / h.ttxGenerated).toFixed(1) : '—'}</b> <span className="text-xs">{fmt(h.aiMedicines)} medicines</span></span>
+        <span>Visits with AI medicines <b className="font-semibold text-foreground"><Drill spec={{ m: 'ttx_generated' }} label="Visits with AI medicines">{pctOf(h.ttxGenerated, h.visits)}</Drill></b> <span className="text-xs">{fmt(h.ttxGenerated)} of {fmt(h.visits)}</span></span>
+      </div>
+      <Section title={`Kept / changed / not used / added by ${grain}`} description={`% of TTx cases · ${aiBase(data)}`}
         action={<Seg label="Trend by" value={grain} onChange={setGrain} options={[{ key: 'day', label: 'Day' }, { key: 'week', label: 'Week' }, { key: 'month', label: 'Month' }]} />}>
         <Table empty={!trend.length} head={(
           <tr>
@@ -568,6 +579,12 @@ function TreatmentTab({ data, grain, setGrain, prev, prevLabel }: { data: Dashbo
             </tr>
           ))}
         </Table>
+      </Section>
+      <Section title="Treatment over time" description={`${ttxTrend.weekly ? 'Weekly' : 'Daily'} · % of TTx cases`}>
+        <div className="px-5 py-4">
+          <Trend rows={ttxTrend.rows} weekly={ttxTrend.weekly} base={(r) => r.ttx} gapNote={(r) => `${r.ttx} TTx cases`}
+            lines={[{ key: 'kept', label: 'AI medicine kept as is', color: 'var(--data)' }, { key: 'changed', label: 'AI medicine changed', color: 'var(--foreground)' }]} />
+        </div>
       </Section>
       <div className="grid gap-5 xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
         <Section title="Type of change" description={`Changed AI medicines · ${aiBase(data)}`}>
@@ -687,6 +704,9 @@ function TreatmentTab({ data, grain, setGrain, prev, prevLabel }: { data: Dashbo
             </tr>
           ))}
         </Table>
+      </Section>
+      <Section title={LABEL.paedVsGeneral} description={`Paediatric = age ${data.ai.headline.paediatricMaxAge} or under · ${aiBase(data)}`}>
+        <PaedTable data={data} kind="tx" />
       </Section>
     </>
   );

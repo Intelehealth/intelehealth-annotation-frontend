@@ -228,6 +228,7 @@ function Headline({ data, prev, prevLabel }: { data: DashboardData; prev: Dashbo
         </div>
       )}
       <div className="mt-4 flex flex-wrap gap-x-6 gap-y-2 border-t border-rule pt-3.5 text-[13px] text-muted-foreground tabular-nums">
+        <span>AI list generated <b className="font-semibold text-foreground"><Drill spec={{ m: 'dx_generated' }} label="AI list generated">{pctTxt(h.dxGenerated, h.visits)}</Drill></b> <span className="text-xs">{fmt(h.dxGenerated)}</span></span>
         <span>Doctor added own Dx <b className="font-semibold text-foreground"><Drill spec={{ m: 'dx_added' }} label="Doctor added own Dx">{pctTxt(h.dxAddedNonAi, s)}</Drill></b> <span className="text-xs">{fmt(h.dxAddedNonAi)}</span></span>
         <span>AI diagnoses selected per case <b className="font-semibold text-foreground">{perCase}</b></span>
         {!written && <span>Equivalent listed, not picked <b className="font-semibold text-foreground"><Drill spec={{ m: 'dx_equiv' }} label="Equivalent listed, not picked">{fmt(h.dxEquivalentNotPicked)}</Drill></b></span>}
@@ -502,7 +503,10 @@ const byName = (r: { name: string }) => r.name;
 
 function ByDiagnosis({ data }: { data: DashboardData }) {
   const written = useWrittenView();
-  const sorted = useMemo(() => [...data.ai.byDx].filter((r) => r.scored > 0 || r.visits > 0).sort((a, b) => b.scored - a.scored || b.visits - a.visits), [data]);
+  // D0: "Where it fails" (Overview until v5) is this table sorted by the visits not at the AI's #1.
+  const [sort, setSort] = useState<'visits' | 'not1'>('visits');
+  const sorted = useMemo(() => [...data.ai.byDx].filter((r) => r.scored > 0 || r.visits > 0)
+    .sort((a, b) => (sort === 'not1' ? (b.scored - b.top1) - (a.scored - a.top1) : 0) || b.scored - a.scored || b.visits - a.visits), [data, sort]);
   const f = useRowFilter(sorted, byName);
   const [showAll, setShowAll] = useState(false);
   const rows = f.q || showAll ? f.filtered : f.filtered.slice(0, 10);
@@ -511,7 +515,7 @@ function ByDiagnosis({ data }: { data: DashboardData }) {
   const table = (
     <ScrollTable>
       <table className={tblCls}>
-        <thead><tr><th>Doctor&apos;s final diagnosis</th><th>Visits</th><th>Scored</th><th className="!text-left">Where the AI ranked it</th><th>Top 1</th><th>Top 3</th><th>Top 5</th><th>Not in top 5</th><th>Added own Dx</th>{!written && <th>Equivalent, not picked</th>}</tr></thead>
+        <thead><tr><th>Doctor&apos;s final diagnosis</th><th>Visits</th><th>Scored</th><th className="!text-left">Where the AI ranked it</th><th>Top 1</th><th>Top 3</th><th>Top 5</th><th>Not at #1</th><th>Not in top 5</th><th>Added own Dx</th>{!written && <th>Equivalent, not picked</th>}</tr></thead>
         <tbody>
           {rows.map((r) => (
             <tr key={r.name}>
@@ -522,6 +526,7 @@ function ByDiagnosis({ data }: { data: DashboardData }) {
               <td>{r.scored ? <D2 m="top1" r={r} label="top 1">{pctTxt(r.top1, r.scored)}</D2> : '—'}</td>
               <td>{r.scored ? <D2 m="top3" r={r} label="top 3">{pctTxt(r.top3, r.scored)}</D2> : '—'}</td>
               <td>{r.scored ? <D2 m="top5" r={r} label="top 5">{pctTxt(r.top5, r.scored)}</D2> : '—'}</td>
+              <td>{r.scored - r.top1 ? <D2 m="not_top1" r={r} label="not at the AI's #1">{fmt(r.scored - r.top1)}</D2> : '—'}</td>
               <td>{r.scored - r.top5 ? <D2 m="not_top5" r={r} label="not in the AI top 5">{fmt(r.scored - r.top5)}</D2> : '—'}</td>
               <td>{r.addedNonAi ? <D2 m="dx_added" r={r} label="added own Dx">{fmt(r.addedNonAi)}</D2> : '—'}</td>
               {!written && <td>{r.equivalent ? <D2 m="dx_equiv" r={r} label="equivalent, not picked">{fmt(r.equivalent)}</D2> : '—'}</td>}
@@ -534,12 +539,12 @@ function ByDiagnosis({ data }: { data: DashboardData }) {
   const list = rows.map((r) => (
     <StackRow key={r.name} name={displayName(r.name)} n={<><D2 m="dx_scored" r={r} label="scored">{fmt(r.scored)}</D2> scored</>}
       bar={r.scored ? <MiniBar g={r} h={10} /> : undefined}
-      stats={[['#1', r.scored ? <D2 key="1" m="top1" r={r} label="top 1">{pctTxt(r.top1, r.scored)}</D2> : '—'], ['Top 5', r.scored ? <D2 key="5" m="top5" r={r} label="top 5">{pctTxt(r.top5, r.scored)}</D2> : '—'],
+      stats={[...(sort === 'not1' ? [['Not at #1', r.scored - r.top1 ? <D2 key="n1" m="not_top1" r={r} label="not at the AI's #1">{fmt(r.scored - r.top1)}</D2> : '—'] as [string, ReactNode]] : []), ['#1', r.scored ? <D2 key="1" m="top1" r={r} label="top 1">{pctTxt(r.top1, r.scored)}</D2> : '—'], ['Top 5', r.scored ? <D2 key="5" m="top5" r={r} label="top 5">{pctTxt(r.top5, r.scored)}</D2> : '—'],
         ['Not in top 5', r.scored - r.top5 ? <D2 key="n" m="not_top5" r={r} label="not in the AI top 5">{fmt(r.scored - r.top5)}</D2> : '—']]} />
   ));
   return (
     <Card labelId="h-dx" title="By doctor's diagnosis"
-      right={<input className="h-[34px] w-[200px] rounded-md border border-border bg-surface px-2.5 text-[13px] @max-[720px]:w-full" placeholder="Find a diagnosis" aria-label="Find a diagnosis" value={f.q} onChange={(e) => f.setQ(e.target.value)} />}>
+      right={<><Seg label="Sort" value={sort} onChange={setSort} options={[{ key: 'visits', label: 'Most visits' }, { key: 'not1', label: 'Most not at #1' }]} /><input className="h-[34px] w-[200px] rounded-md border border-border bg-surface px-2.5 text-[13px] @max-[720px]:w-full" placeholder="Find a diagnosis" aria-label="Find a diagnosis" value={f.q} onChange={(e) => f.setQ(e.target.value)} /></>}>
       {rows.length ? <PhoneList table={table} list={list} /> : <p className="py-6 text-center text-sm text-muted-foreground">None in this period</p>}
       {!f.q && f.filtered.length > 10 && (
         <button type="button" className="mt-3 min-h-[36px] rounded-md border border-border bg-surface px-3 text-[13px] font-semibold" onClick={() => setShowAll(!showAll)}>
