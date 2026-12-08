@@ -404,11 +404,11 @@ function OverTime({ data, grain, setGrain }: { data: DashboardData; grain: Grain
                 </ResponsiveContainer>
               </div>
               {pin !== null && (
-                <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md bg-foreground px-3 py-2 text-xs text-surface">
+                <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md bg-foreground px-3 py-0.5 text-xs text-surface">
                   <span><b className="font-semibold">{chart[pin].label}</b> · {chart[pin].n} visits</span>
                   <span>{tipText(chart[pin])}</span>
-                  {openHref(pin) && <a href={openHref(pin)} className="inline-flex min-h-[24px] items-center font-semibold underline" onClick={(e) => { e.preventDefault(); router.push(openHref(pin)!); }}>Open {chart[pin].n} visits</a>}
-                  <button type="button" className="ml-auto min-h-[24px] px-1" aria-label="Close" onClick={() => setPinned(null)}>×</button>
+                  {openHref(pin) && <a href={openHref(pin)} className="inline-flex min-h-11 items-center font-semibold underline" onClick={(e) => { e.preventDefault(); router.push(openHref(pin)!); }}>Open {chart[pin].n} visits</a>}
+                  <button type="button" className="ml-auto inline-flex min-h-11 min-w-11 items-center justify-center" aria-label="Close" onClick={() => setPinned(null)}>×</button>
                 </div>
               )}
             </>
