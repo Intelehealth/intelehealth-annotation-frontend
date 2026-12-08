@@ -61,8 +61,8 @@ function Tile({ title, number, unit, pill, onOpen, children }: { title: string; 
   return (
     <section aria-label={title} onClick={onOpen} className={cn('flex min-w-0 flex-col overflow-hidden rounded-lg border border-border bg-surface p-5 @max-[720px]:p-4', onOpen && 'cursor-pointer hover:border-control')}>
       {onOpen
-        ? <button type="button" onClick={(e) => { e.stopPropagation(); onOpen(); }} className="-m-1 flex items-start justify-between gap-2 rounded p-1 text-left text-[12.5px] font-semibold text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-data">{title}<ChevronRight className="h-4 w-4 shrink-0" aria-hidden /></button>
-        : <h3 className="text-[12.5px] font-semibold text-muted-foreground">{title}</h3>}
+        ? <button type="button" onClick={(e) => { e.stopPropagation(); onOpen(); }} className="-m-1 flex items-start justify-between gap-2 whitespace-nowrap rounded p-1 text-left text-[12.5px] font-semibold text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-data max-[380px]:gap-1 max-[380px]:text-[12px]">{title}<ChevronRight className="h-4 w-4 shrink-0" aria-hidden /></button>
+        : <h3 className="whitespace-nowrap text-[12.5px] font-semibold text-muted-foreground max-[380px]:text-[12px]">{title}</h3>}
       <div className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
         <span className="text-[40px] font-semibold leading-none tracking-tight tabular-nums @max-[720px]:text-[32px]">{number}{unit && <small className="ml-1 text-base font-medium text-muted-foreground">{unit}</small>}</span>
         {pill}
@@ -162,7 +162,7 @@ function VisitBars({ data }: { data: DashboardData }) {
                 </g>
               );
             }
-            const h = max ? Math.max(1, (BAR * s.n) / max) : 0;
+            const h = max ? Math.max(3, (BAR * s.n) / max) : 0;
             const t: Tip = { title: day(s.date), rows: [{ name: 'Visits', color: DATA_MUTED, value: fmt(s.n) }] };
             const href = drill?.({ m: 'all_visits', day: s.date }, `${s.date} · visits`);
             return (
@@ -194,7 +194,9 @@ function VisitBars({ data }: { data: DashboardData }) {
 }
 
 // ---------- 3. Top diagnoses ----------
-const Key = ({ c, l }: { c: string; l: string }) => <span className="inline-flex items-center gap-1.5"><i className="inline-block h-2.5 w-2.5 rounded-sm" style={{ background: c }} />{l}</span>;
+const HOLLOW = 'inset 0 0 0 1px var(--chart-4)';
+/** `hollow`: transparent with a 1px inset outline ("No AI list" = absent, readable in both themes). */
+const Key = ({ c, l, hollow }: { c: string; l: string; hollow?: boolean }) => <span className="inline-flex items-center gap-1.5"><i className="inline-block h-2.5 w-2.5 rounded-sm" style={hollow ? { boxShadow: HOLLOW } : { background: c }} />{l}</span>;
 
 function TopDiagnoses({ data }: { data: DashboardData }) {
   const drill = useDrill();
@@ -204,7 +206,7 @@ function TopDiagnoses({ data }: { data: DashboardData }) {
   return (
     <Card title="Top diagnoses" right={(
       <span className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
-        <Key c="var(--data)" l="In AI top 5" /><Key c="var(--chart-4)" l="Not in top 5" />{anyNoList && <Key c="var(--rule)" l="No AI list" />}
+        <Key c="var(--data)" l="In AI top 5" /><Key c="var(--chart-4)" l="Not in top 5" />{anyNoList && <Key c="transparent" l="No AI list" hollow />}
       </span>
     )}>
       {!rows.length ? <p className="py-6 text-center text-sm text-muted-foreground">None in this period</p> : (
@@ -212,13 +214,13 @@ function TopDiagnoses({ data }: { data: DashboardData }) {
           {rows.map((r) => {
             const label = `${displayName(r.name)} · visits`;
             const href = drill?.({ m: 'visits', finalDx: r.name }, label);
-            const seg = (n: number, c: string) => (n > 0 ? <span style={{ width: `${(100 * n) / r.visits}%`, background: c }} className="h-full" /> : null);
+            const seg = (n: number, c: string | null) => (n > 0 ? <span style={{ width: `${(100 * n) / r.visits}%`, ...(c ? { background: c } : { boxShadow: HOLLOW }) }} className="h-full rounded-[1px]" /> : null);
             const body = (
               <>
                 <span className="text-sm [grid-area:n]">{displayName(r.name)}</span>
                 <span className="flex h-3 items-center [grid-area:b]">
                   <span className="flex h-full gap-px overflow-hidden rounded-sm" style={{ width: `${(100 * r.visits) / max}%` }}>
-                    {seg(r.top5, 'var(--data)')}{seg(r.notTop5, 'var(--chart-4)')}{seg(r.noList, 'var(--rule)')}
+                    {seg(r.top5, 'var(--data)')}{seg(r.notTop5, 'var(--chart-4)')}{seg(r.noList, null)}
                   </span>
                 </span>
                 <span className="text-right text-sm tabular-nums text-muted-foreground [grid-area:v]">{fmt(r.visits)}</span>
@@ -239,18 +241,20 @@ function TopDiagnoses({ data }: { data: DashboardData }) {
 }
 
 // ---------- 4. Paediatric vs adult ----------
-function Dumbbell({ data, onTab }: { data: DashboardData; onTab: (t: TabKey) => void }) {
+/** `population`: the Patients filter ('' | 'paediatric' | 'adult'); the filtered-out group leaves the legend. */
+function Dumbbell({ data, onTab, population }: { data: DashboardData; onTab: (t: TabKey) => void; population: string }) {
   const { paediatric: ph, adult: ah, paediatricMaxAge } = data.ai.headline;
   const rows = dumbbellRows(ph, ah);
   const cut = paediatricMaxAge + 1;
   return (
     <Card title="Paediatric vs adult" right={(
       <span className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
-        <span className="inline-flex items-center gap-1.5"><i className="inline-block h-2.5 w-2.5 rounded-full bg-data" />Paediatric (&lt; {cut})</span>
-        <span className="inline-flex items-center gap-1.5"><i className="inline-block h-2.5 w-2.5 rounded-full border-2 border-foreground" />Adult ({cut}+)</span>
+        {population !== 'adult' && <span className="inline-flex items-center gap-1.5"><i className="inline-block h-2.5 w-2.5 rounded-full bg-data" />Paediatric (&lt; {cut})</span>}
+        {population !== 'paediatric' && <span className="inline-flex items-center gap-1.5"><i className="inline-block h-2.5 w-2.5 rounded-full border-2 border-foreground" />Adult ({cut}+)</span>}
       </span>
-    )} className="flex flex-col">
-      <div className="flex flex-1 flex-col justify-around gap-2">
+    )} className="flex flex-col self-start">
+      {population && <p className="-mt-1 mb-2 text-xs text-muted-foreground">{population === 'paediatric' ? 'Adult' : 'Paediatric'} hidden by the Patients filter</p>}
+      <div className="flex flex-col gap-3">
         {rows.map((r) => {
           const vals = [r.paed, r.adult].filter((v): v is number => v !== null);
           const lo = vals.length ? Math.min(...vals) : 0, hi = vals.length ? Math.max(...vals) : 0;
@@ -263,19 +267,21 @@ function Dumbbell({ data, onTab }: { data: DashboardData; onTab: (t: TabKey) => 
           const title = `${r.label}: paediatric ${r.paed === null ? '—' : `${r.paed.toFixed(1)}%`} (n ${fmt(r.paedN)}) · adult ${r.adult === null ? '—' : `${r.adult.toFixed(1)}%`} (n ${fmt(r.adultN)})`;
           return (
             <button key={r.key} type="button" onClick={() => onTab(r.tab)} title={title} aria-label={title}
-              className="grid min-h-11 grid-cols-[minmax(0,8rem)_minmax(0,1fr)] items-center gap-4 rounded-md px-2 text-left hover:bg-raised focus-visible:outline-2 @max-[720px]:grid-cols-[minmax(0,6rem)_minmax(0,1fr)]">
-              <span className="text-sm">{r.label}</span>
+              className="grid min-h-11 grid-cols-[minmax(160px,max-content)_minmax(0,1fr)] items-center gap-4 rounded-md px-2 text-left hover:bg-raised focus-visible:outline-2 @max-[960px]:grid-cols-[minmax(0,8rem)_minmax(0,1fr)] @max-[720px]:grid-cols-[minmax(0,6rem)_minmax(0,1fr)]">
+              <span className="whitespace-nowrap text-sm @max-[960px]:whitespace-normal">{r.label}</span>
               <span className="relative mx-3 h-8">
                 <span className="absolute inset-x-0 top-1/2 border-t border-dashed border-rule" />
                 {vals.length === 2 && <span className="absolute top-1/2 h-0.5 -translate-y-1/2 bg-control" style={{ left: `${lo}%`, width: `${hi - lo}%` }} />}
-                {r.adult !== null && <span className="absolute top-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-foreground bg-surface" style={{ left: `${r.adult}%` }} />}
-                {r.paed !== null && <span className="absolute top-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full bg-data" style={{ left: `${r.paed}%` }} />}
+                {/* On a tie the hollow adult ring is painted over the filled dot so both stay visible. */}
+                {r.paed !== null && r.paed === r.adult && <span className="absolute top-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full bg-data" style={{ left: `${r.paed}%` }} />}
+                {r.adult !== null && <span className={cn('absolute top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-foreground', r.paed === r.adult ? 'h-4 w-4 bg-transparent' : 'h-3 w-3 bg-surface')} style={{ left: `${r.adult}%` }} />}
+                {r.paed !== null && r.paed !== r.adult && <span className="absolute top-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full bg-data" style={{ left: `${r.paed}%` }} />}
                 {lab(r.paed, 'p')}{lab(r.adult, 'a')}
               </span>
             </button>
           );
         })}
-        <div className="grid grid-cols-[minmax(0,8rem)_minmax(0,1fr)] gap-4 px-2 text-[11px] text-muted-foreground @max-[720px]:grid-cols-[minmax(0,6rem)_minmax(0,1fr)]">
+        <div className="grid grid-cols-[minmax(160px,max-content)_minmax(0,1fr)] gap-4 px-2 text-[11px] text-muted-foreground @max-[960px]:grid-cols-[minmax(0,8rem)_minmax(0,1fr)] @max-[720px]:grid-cols-[minmax(0,6rem)_minmax(0,1fr)]">
           <span /><span className="relative mx-3 h-4">{[0, 50, 100].map((t) => <span key={t} className={cn('absolute', t === 0 ? '' : t === 100 ? '-translate-x-full' : '-translate-x-1/2')} style={{ left: `${t}%` }}>{t}{t === 100 ? '%' : ''}</span>)}</span>
         </div>
       </div>
@@ -284,7 +290,9 @@ function Dumbbell({ data, onTab }: { data: DashboardData; onTab: (t: TabKey) => 
 }
 
 // ---------- the tab ----------
-export function OverviewTab({ data, prev, prevLabel, onTab, annotationOpen }: {
+export function OverviewTab({ data, prev, prevLabel, onTab, annotationOpen, population = '' }: {
+  /** Patients filter: '' | 'paediatric' | 'adult'. */
+  population?: string;
   data: DashboardData; prev: DashboardData | null; prevLabel: string | null; onTab: (t: TabKey) => void;
   /** The Annotation tab exists for workspace members only. */
   annotationOpen: boolean;
@@ -328,7 +336,7 @@ export function OverviewTab({ data, prev, prevLabel, onTab, annotationOpen }: {
             <div className="h-2 overflow-hidden rounded-full bg-data-soft" role="progressbar" aria-label="Annotated" aria-valuenow={rv.done} aria-valuemin={0} aria-valuemax={queued}>
               <div className="h-full rounded-full bg-data" style={{ width: `${queued ? (100 * rv.done) / queued : 0}%` }} />
             </div>
-            <div className="mt-2 text-[13px] text-muted-foreground tabular-nums">{fmt(rv.done)} of {fmt(queued)} annotated</div>
+            <div className="mt-2 whitespace-nowrap text-[13px] text-muted-foreground tabular-nums">{fmt(rv.done)} of {fmt(queued)} annotated</div>
           </Tile>
         </div>
       </section>
@@ -343,7 +351,7 @@ export function OverviewTab({ data, prev, prevLabel, onTab, annotationOpen }: {
 
       <div className="grid items-stretch gap-5 grid-cols-2 @max-[960px]:grid-cols-1">
         <TopDiagnoses data={data} />
-        <Dumbbell data={data} onTab={onTab} />
+        <Dumbbell data={data} onTab={onTab} population={population} />
       </div>
     </div>
   );

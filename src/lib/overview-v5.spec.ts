@@ -12,11 +12,13 @@ describe('visitSlots', () => {
       { kind: 'day', date: '2026-11-06', n: 5 }, { kind: 'gap', from: '2026-11-07', to: '2026-11-15' }, { kind: 'day', date: '2026-11-16', n: 3 },
     ]);
   });
-  it('leading gap from the period start, trailing gap clamped at today, none without a period', () => {
+  it('leading gap from the period start, trailing gap stops before today, none without a period', () => {
     const tr = t(['2026-11-16', 9], ['2026-12-02', 4]);
     const s = visitSlots(tr, '2026-11-08', '2026-12-31', '2026-12-08');
     expect(s[0]).toEqual({ kind: 'gap', from: '2026-11-08', to: '2026-11-15' });
-    expect(s[s.length - 1]).toEqual({ kind: 'gap', from: '2026-12-03', to: '2026-12-08' });
+    expect(s[s.length - 1]).toEqual({ kind: 'gap', from: '2026-12-03', to: '2026-12-07' });
+    // Only today is empty after the last visit day: no mark.
+    expect(visitSlots(t(['2026-12-07', 4]), '2026-12-01', '2026-12-08', '2026-12-08').at(-1)).toEqual({ kind: 'day', date: '2026-12-07', n: 4 });
     expect(visitSlots(tr, null, null, '2026-12-08').filter((x) => x.kind === 'gap')).toHaveLength(1);
   });
   it('zero-visit and undated rows are dropped; empty in, empty out', () => {

@@ -22,7 +22,7 @@ export type VisitSlot = { kind: 'day'; date: string; n: number } | { kind: 'gap'
 /**
  * Days with visits only (5 Nov rule: no blank slots). A skipped run that holds a weekday becomes one
  * narrow break slot; a weekend-only skip closes up. A leading gap starts at the period start and a
- * trailing gap ends at the period end (never after today); no period = no leading / trailing mark.
+ * trailing gap ends at the period end and never covers today (the day isn't over); no period = no leading / trailing mark.
  */
 export function visitSlots(trend: { date: string; visits: number }[], from: string | null, to: string | null, today: string): VisitSlot[] {
   const days = trend.filter((d) => d.visits > 0 && /^\d{4}-\d{2}-\d{2}$/.test(d.date)).sort((a, b) => a.date.localeCompare(b.date));
@@ -34,7 +34,8 @@ export function visitSlots(trend: { date: string; visits: number }[], from: stri
     if (i > 0) gap(addDays(days[i - 1].date, 1), addDays(d.date, -1));
     out.push({ kind: 'day', date: d.date, n: d.visits });
   });
-  const end = to ? (to < today ? to : today) : null;
+  const yesterday = addDays(today, -1);
+  const end = to ? (to < yesterday ? to : yesterday) : null;
   const last = days[days.length - 1].date;
   if (end && end > last) gap(addDays(last, 1), end);
   return out;
