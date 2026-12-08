@@ -5,6 +5,7 @@ import {
   Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from 'recharts';
 import { ChevronDown, ChevronUp, Download, Loader2, SlidersHorizontal } from 'lucide-react';
+import Link from 'next/link';
 import { Select, SelectContent, SelectItem, SelectTrigger } from '@/components/ui/select';
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 import { Empty, Section } from '@/components/dashboard/kpi';
@@ -247,7 +248,7 @@ export function MismatchDashboard({ workspaceId, programme = '', canExport = fal
           {tab === 'doctors' && <DoctorsTab data={data} />}
           {tab === 'tat' && <TatTab data={data} />}
           {tab === 'orders' && <OrdersTab data={data} />}
-          {tab === 'annotation' && !viewer && <AnnotationTab data={data} queueHref={queueHref} />}
+          {tab === 'annotation' && !viewer && <AnnotationTab data={data} queueHref={queueHref} visitHref={data.member ? (uuid) => `/workspaces/${workspaceId}/mismatch/${uuid}` : undefined} />}
         </div>
       )}
     </div>
@@ -904,7 +905,7 @@ function OrdersTab({ data }: { data: DashboardData }) {
 // ---------- Annotation ----------
 const MISMATCH_KEY: Record<string, string> = { 'Diagnosis only': 'ddx', 'Treatment only': 'ttx', 'Diagnosis and treatment': 'both', 'No mismatch': 'none' };
 
-function AnnotationTab({ data, queueHref }: { data: DashboardData; queueHref?: (extra: Record<string, string>) => string }) {
+function AnnotationTab({ data, queueHref, visitHref }: { data: DashboardData; queueHref?: (extra: Record<string, string>) => string; visitHref?: (uuid: string) => string }) {
   const s = data.summary;
   const mismatched = s.mismatch.ddx + s.mismatch.ttx + s.mismatch.both;
   // Review status is over the mismatches in the workspace queue (follow-up-only visits are not in it).
@@ -928,10 +929,8 @@ function AnnotationTab({ data, queueHref }: { data: DashboardData; queueHref?: (
             { name: 'No mismatch', count: s.mismatch.none },
           ]} drill={(name) => ({ spec: { m: 'mismatch', k: MISMATCH_KEY[name] }, label: `Mismatch type: ${name}` })} />
         </Section>
-        <Section title="Doctor rejected the AI (stated reason)" description="All visits · follow-ups included">
-          <RankedList items={data.rejections ?? []} empty="No reasons recorded in this period." />
-        </Section>
       </div>
+      <DoctorFlags data={data} visitHref={visitHref} />
       <Section title="Why the equivalent AI suggestion was not picked" description="Annotators' answers">
         <RankedList items={(data.ai.equivalent?.reasons ?? []).filter((r) => r.count).map((r) => ({ name: EQUIV_REASON_LABEL[r.name] ?? r.name, count: r.count }))} empty="No answers yet in this period." />
       </Section>
@@ -954,5 +953,65 @@ function AnnotationTab({ data, queueHref }: { data: DashboardData; queueHref?: (
         </Section>
       )}
     </>
+  );
+}
+
+// ---------- #14 Flagged by doctors (plain until UI-UX's Annotation spec) ----------
+const flagWord = (x: string) => { const t = x.replace(/_/g, ' ').trim(); return t.charAt(0).toUpperCase() + t.slice(1); };
+const FLAG_KIND: Record<string, string> = { ddx: 'Diagnosis', ttx: 'Treatment' };
+const flagSurface = (x: string | null) => (!x || x === 'unknown' ? '—' : x === 'ddx' ? 'Diagnosis' : x === 'ttx_medication' ? 'Treatment · medicine' : flagWord(x.replace(/^ttx_/, 'treatment ')));
+
+function DoctorFlags({ data, visitHref }: { data: DashboardData; visitHref?: (uuid: string) => string }) {
+  const f = data.doctorFlags;
+  if (!f) return null;
+  return (
+    <Section title="Flagged by doctors" description="All visits · follow-ups included">
+      {!f.flags ? <Empty>No flags in this period.</Empty> : (
+        <div className="space-y-4 px-4 py-4">
+          <div className="flex flex-wrap gap-x-6 gap-y-1 text-sm tabular-nums">
+            <span>Visits <b className="font-semibold"><Drill spec={{ m: 'doctor_flag', k: 'any' }} label="Flagged by doctors">{fmt(f.visits)}</Drill></b></span>
+            <span>Diagnosis <b className="font-semibold">{f.ddx ? <Drill spec={{ m: 'doctor_flag', k: 'ddx' }} label="Flagged by doctors · diagnosis">{fmt(f.ddx)}</Drill> : 0}</b></span>
+            <span>Treatment <b className="font-semibold">{f.ttx ? <Drill spec={{ m: 'doctor_flag', k: 'ttx' }} label="Flagged by doctors · treatment">{fmt(f.ttx)}</Drill> : 0}</b></span>
+            <span>With a note <b className="font-semibold">{f.withText ? <Drill spec={{ m: 'doctor_flag', k: 'text' }} label="Flagged by doctors · with a note">{fmt(f.withText)}</Drill> : 0}</b></span>
+          </div>
+          <div className="grid gap-4 md:grid-cols-3">
+            <table className="w-full text-sm">
+              <thead className="text-left text-xs text-slate-500"><tr><th className={th}>Reason</th><th className={thR}>Flags</th></tr></thead>
+              <tbody className="divide-y">{f.byReason.map((r) => (
+                <tr key={`${r.kind}:${r.reason}`}><td className={td}>{FLAG_KIND[r.kind]} · {flagWord(r.reason)}</td>
+                  <td className={tdR}><Drill spec={{ m: 'doctor_flag', k: `${r.kind}:${r.reason}` }} label={`Flagged by doctors · ${FLAG_KIND[r.kind]} · ${flagWord(r.reason)}`}>{fmt(r.count)}</Drill></td></tr>
+              ))}</tbody>
+            </table>
+            <table className="w-full text-sm">
+              <thead className="text-left text-xs text-slate-500"><tr><th className={th}>Where in the app</th><th className={thR}>Flags</th></tr></thead>
+              <tbody className="divide-y">{f.bySurface.map((r) => (
+                <tr key={`${r.kind}@${r.surface}`}><td className={td}>{flagSurface(r.surface)}</td>
+                  <td className={tdR}><Drill spec={{ m: 'doctor_flag', k: `${r.kind}@${r.surface}` }} label={`Flagged by doctors · ${flagSurface(r.surface)}`}>{fmt(r.count)}</Drill></td></tr>
+              ))}</tbody>
+            </table>
+            <table className="w-full text-sm">
+              <thead className="text-left text-xs text-slate-500"><tr><th className={th}>Date</th><th className={thR}>Diagnosis</th><th className={thR}>Treatment</th></tr></thead>
+              <tbody className="divide-y">{[...f.byDay].reverse().map((r) => (
+                <tr key={r.date}><td className={td}>{fmtDay(r.date)}</td>
+                  <td className={tdR}>{r.ddx ? <Drill spec={{ m: 'doctor_flag', k: 'ddx', day: r.date }} label={`${r.date} · flagged by doctors · diagnosis`}>{fmt(r.ddx)}</Drill> : '—'}</td>
+                  <td className={tdR}>{r.ttx ? <Drill spec={{ m: 'doctor_flag', k: 'ttx', day: r.date }} label={`${r.date} · flagged by doctors · treatment`}>{fmt(r.ttx)}</Drill> : '—'}</td></tr>
+              ))}</tbody>
+            </table>
+          </div>
+          <Table head={<tr><th className={th}>Visit</th><th className={th}>Date</th><th className={th}>Doctor</th><th className={th}>Reason</th><th className={th}>Where in the app</th><th className={th}>Doctor&apos;s note</th></tr>}>
+            {f.list.map((r) => (
+              <tr key={`${r.uuid}|${r.kind}`}>
+                <td className={cn(td, 'whitespace-nowrap')}>{visitHref ? <Link href={visitHref(r.uuid)} className="underline decoration-dotted underline-offset-2">{r.visitId ?? r.uuid.slice(0, 8)}</Link> : (r.visitId ?? '—')}</td>
+                <td className={cn(td, 'whitespace-nowrap')}>{r.date ? fmtDay(r.date) : '—'}</td>
+                <td className={cn(td, 'whitespace-nowrap')}>{doctorLabel(r.doctor)}</td>
+                <td className={cn(td, 'whitespace-nowrap')}>{FLAG_KIND[r.kind]} · {flagWord(r.reason)}</td>
+                <td className={cn(td, 'whitespace-nowrap')}>{flagSurface(r.surface)}</td>
+                <td className={cn(td, 'min-w-[240px]', !r.text && 'text-muted-foreground')}>{r.text ?? 'No note'}</td>
+              </tr>
+            ))}
+          </Table>
+        </div>
+      )}
+    </Section>
   );
 }

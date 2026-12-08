@@ -231,7 +231,17 @@ export interface VisitDetail {
 
 export type ReviewInput = Pick<Review, 'ddxVerdict' | 'ddxReason' | 'correctDiagnosis' | 'ttxVerdict' | 'ttxReason' | 'correctTreatment' | 'comment' | 'followUp' | 'equivReason' | 'equivReasonText'>;
 
+/** #14 Flagged by doctors: issues a doctor raised in the EMR (backend doctor-flags.ts). TTx flags carry no note yet. */
+export interface DoctorFlagStats {
+  visits: number; flags: number; ddx: number; ttx: number; withText: number;
+  byReason: { kind: 'ddx' | 'ttx'; reason: string; count: number }[];
+  bySurface: { kind: 'ddx' | 'ttx'; surface: string; count: number }[];
+  byDay: { date: string; ddx: number; ttx: number; visits: number }[];
+  byDoctor: { doctor: string; ddx: number; ttx: number; visits: number }[];
+  list: { uuid: string; visitId: number | string | null; date: string | null; doctor: string; kind: 'ddx' | 'ttx'; reason: string; surface: string | null; text: string | null }[];
+}
 export interface DashboardData {
+  doctorFlags?: DoctorFlagStats;
   source: MismatchSource; from: string | null; to: string | null;
   /** #18: false = a signed-in dashboard viewer outside the workspace (no annotator names, no workspace links). */
   member?: boolean;
