@@ -64,3 +64,16 @@ describe('ageLabel (#42)', () => {
     expect(ageLabel(null)).toBeNull();
   });
 });
+
+describe('orderName', () => {
+  it('sentence-cases a lowercase key and keeps acronyms', async () => {
+    const { orderName } = await import('./format-display');
+    expect(orderName('ps for mp')).toBe('PS for MP');
+    expect(orderName('cbc')).toBe('CBC');
+    expect(orderName('urine routine microscopy')).toBe('Urine routine microscopy');
+    expect(orderName('usg abdomen')).toBe('USG abdomen');
+    expect(orderName('upt negative')).toBe('UPT negative');
+    expect(orderName('Dentist · PHC')).toBe('Dentist · PHC');
+    expect(orderName('')).toBe('—');
+  });
+});

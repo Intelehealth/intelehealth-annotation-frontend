@@ -326,7 +326,8 @@ export interface AiMetrics {
   followUpVisits?: number;
   /** #36 all four treatment outcomes share ttxGenerated as their base. */
   byDoctor: (DxAgg & { ttxGenerated: number; casesUnchanged: number; casesChanged: number; casesNotPicked?: number; casesAdded?: number })[];
-  byDay: (DxAgg & { ttxGenerated: number; casesUnchanged: number; casesChanged: number; casesNotPicked: number; casesAdded: number } & Partial<CasePatterns>)[];
+  /** Tests v5: investigations / advice / referral / followUp = visits with each order (same flags as the headline). */
+  byDay: (DxAgg & { ttxGenerated: number; casesUnchanged: number; casesChanged: number; casesNotPicked: number; casesAdded: number; investigations?: number; advice?: number; referral?: number; followUp?: number } & Partial<CasePatterns>)[];
   byDoctorDay: (DxAgg & { doctor: string; date: string })[];
   byDx: DxAgg[];
   medicines: { name: string; suggested: number; unchanged: number; changed: number; notPicked: number; paediatric: number; changes: Record<ChangeType, number> }[];

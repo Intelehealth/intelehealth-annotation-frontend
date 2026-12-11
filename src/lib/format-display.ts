@@ -50,6 +50,18 @@ export function niceCase(s: unknown): string {
   return lowered.replace(/^([^A-Za-z]*)([a-z])/, (_m, pre: string, c: string) => pre + c.toUpperCase());
 }
 
+/**
+ * Tests v5: an order (investigation / advice / referral) as the dashboard shows it. The backend groups by a lowercase
+ * key, so the text is sentence-cased here with known acronyms kept upper case ("ps for mp" -> "PS for MP"). Display only.
+ */
+const ORDER_ACRONYMS = new Map([...ACRONYMS, ['PS', 'PS'], ['UPT', 'UPT']]);
+export function orderName(s: unknown): string {
+  const t = deUnderscore(s).trim();
+  if (!t) return '—';
+  const cased = t.toLowerCase().replace(/[a-z0-9]+/g, (w) => ORDER_ACRONYMS.get(w.toUpperCase()) ?? w);
+  return cased.replace(/^([^A-Za-z]*)([a-z])/, (_m, pre: string, c: string) => pre + c.toUpperCase());
+}
+
 /** One display string for a Dx / test / specialty name: underscores out, caps fixed, missing as "—". */
 export const displayName = (s: unknown) => dash(niceCase(deUnderscore(s)));
 
