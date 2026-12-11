@@ -18,10 +18,10 @@ const DX: Row[] = [
   ["AI's #1", 'top1', (h) => pctText(h.top1, h.dxScored)],
 ];
 const TX: Row[] = [
-  ['TTx generated', 'ttx_generated', (h) => pctText(h.ttxGenerated, h.visits)],
-  ['Kept unchanged', 'ttx_unchanged', (h) => pctText(h.casesUnchanged, h.ttxGenerated)],
-  ['Changed', 'ttx_changed', (h) => pctText(h.casesChanged, h.ttxGenerated)],
-  ['Not used', 'ttx_not_used', (h) => pctText(h.casesNotPicked, h.ttxGenerated)],
+  ['Visits with AI medicines', 'ttx_generated', (h) => pctText(h.ttxGenerated, h.visits)],
+  ['AI medicine kept', 'ttx_unchanged', (h) => pctText(h.casesUnchanged, h.ttxGenerated)],
+  ['AI medicine changed', 'ttx_changed', (h) => pctText(h.casesChanged, h.ttxGenerated)],
+  ['AI medicine not used', 'ttx_not_used', (h) => pctText(h.casesNotPicked, h.ttxGenerated)],
   ['Doctor added a medicine', 'ttx_added', (h) => pctText(h.casesAdded, h.ttxGenerated)],
 ];
 

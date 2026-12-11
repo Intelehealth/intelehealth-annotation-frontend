@@ -558,7 +558,7 @@ function MedReport({ data }: { data: DashboardData }) {
       </div>
       <Table empty={!meds.length} head={(
         <tr>
-          <th className={th}>Medicine</th><th className={thR}>Suggested</th><th className={th}>Kept as is · changed · not used</th>
+          <th className={th}>Medicine</th><th className={thR}>Suggested</th><th className={th}>Kept · changed · not used</th>
           <th className={th}>What changed</th><th className={thR}>Paediatric</th>
         </tr>
       )}>
@@ -569,7 +569,7 @@ function MedReport({ data }: { data: DashboardData }) {
             <td className={cn(td, 'min-w-[200px]')}>
               <MedShareBar name={displayName(m.name)} unchanged={m.unchanged} changed={m.changed} notPicked={m.notPicked} suggested={m.suggested} />
               <div className="mt-1 text-[11px] tabular-nums text-muted-foreground">
-                <Drill spec={{ m: 'med_unchanged', k: m.name }} label={`${displayName(m.name)} · kept as is`}>{pctOf(m.unchanged, m.suggested)}</Drill> · <Drill spec={{ m: 'med_changed', k: m.name }} label={`${displayName(m.name)} · changed`}>{pctOf(m.changed, m.suggested)}</Drill> · <Drill spec={{ m: 'med_not_used', k: m.name }} label={`${displayName(m.name)} · not used`}>{pctOf(m.notPicked, m.suggested)}</Drill>
+                <Drill spec={{ m: 'med_unchanged', k: m.name }} label={`${displayName(m.name)} · kept`}>{pctOf(m.unchanged, m.suggested)}</Drill> · <Drill spec={{ m: 'med_changed', k: m.name }} label={`${displayName(m.name)} · changed`}>{pctOf(m.changed, m.suggested)}</Drill> · <Drill spec={{ m: 'med_not_used', k: m.name }} label={`${displayName(m.name)} · not used`}>{pctOf(m.notPicked, m.suggested)}</Drill>
               </div>
             </td>
             <td className={cn(td, 'text-xs text-muted-foreground')}>
@@ -621,7 +621,7 @@ function PlanTable({ data }: { data: DashboardData }) {
 function MedShareBar({ name, unchanged, changed, notPicked, suggested }: { name: string; unchanged: number; changed: number; notPicked: number; suggested: number }) {
   const { shown, bind } = useFloatingTip();
   const parts = [
-    { name: 'Unchanged', color: '#1d5fbf', count: unchanged }, { name: 'Changed', color: '#e9a23b', count: changed }, { name: 'Not used', color: '#c3c8cf', count: notPicked },
+    { name: 'Kept', color: '#1d5fbf', count: unchanged }, { name: 'Changed', color: '#e9a23b', count: changed }, { name: 'Not used', color: '#c3c8cf', count: notPicked },
   ];
   const tip = partsTip(name, parts, { total: suggested });
   return (

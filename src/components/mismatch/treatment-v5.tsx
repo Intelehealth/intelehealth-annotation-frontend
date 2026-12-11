@@ -36,7 +36,7 @@ const KEPT = 'var(--chart-1)', ADDED = 'var(--chart-2)', NOT_USED_LINE = 'var(--
 type Row = DashboardData['ai']['byDay'][number];
 type CaseKey = 'casesUnchanged' | 'casesAdded' | 'casesNotPicked' | 'casesChanged';
 const TILES: { key: CaseKey; m: string; title: string; fill: string; stripe?: boolean; line: string; dash?: boolean; legend: string }[] = [
-  { key: 'casesUnchanged', m: 'ttx_unchanged', title: 'AI medicine kept', fill: KEPT, line: KEPT, legend: 'Kept as is' },
+  { key: 'casesUnchanged', m: 'ttx_unchanged', title: 'AI medicine kept', fill: KEPT, line: KEPT, legend: 'Kept' },
   { key: 'casesAdded', m: 'ttx_added', title: 'Doctor added a medicine', fill: ADDED, line: ADDED, legend: 'Doctor added' },
   { key: 'casesNotPicked', m: 'ttx_not_used', title: 'AI medicine not used', fill: NOT_USED_LINE, line: NOT_USED_LINE, legend: 'Not used' },
   { key: 'casesChanged', m: 'ttx_changed', title: 'AI medicine changed', fill: STRIPE, stripe: true, line: NOT_USED_LINE, dash: true, legend: 'Changed' },
@@ -214,7 +214,7 @@ const SWATCH = ({ bg, stripe }: { bg: string; stripe?: boolean }) =>
 function EachMedicine({ data }: { data: DashboardData }) {
   const t = data.ai.medicines.reduce((a, m) => ({ s: a.s + m.suggested, k: a.k + m.unchanged, c: a.c + m.changed, n: a.n + m.notPicked }), { s: 0, k: 0, c: 0, n: 0 });
   const parts = [
-    { key: 'Kept as is', n: t.k, bg: KEPT, m: 'med_unchanged' },
+    { key: 'Kept', n: t.k, bg: KEPT, m: 'med_unchanged' },
     { key: 'Changed', n: t.c, bg: STRIPE, stripe: true, m: 'med_changed' },
     { key: 'Not used', n: t.n, bg: NOT_USED, m: 'med_not_used' },
   ];
@@ -253,7 +253,7 @@ function ByMedicine({ data, table }: { data: DashboardData; table: ReactNode }) 
   const shown = all ? meds : meds.slice(0, TOP);
   const legend = (
     <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-      <span className="inline-flex items-center gap-1.5"><SWATCH bg={KEPT} />Kept as is</span>
+      <span className="inline-flex items-center gap-1.5"><SWATCH bg={KEPT} />Kept</span>
       <span className="inline-flex items-center gap-1.5"><SWATCH bg={STRIPE} stripe />Changed</span>
       <span className="inline-flex items-center gap-1.5"><SWATCH bg={NOT_USED} />Not used</span>
     </span>
@@ -274,7 +274,7 @@ function ByMedicine({ data, table }: { data: DashboardData; table: ReactNode }) 
                     <span className="flex h-3 gap-px overflow-hidden rounded-sm" style={{ width: `${Math.max(2, pc(m.suggested, max))}%` }}>
                       {seg(m.unchanged, KEPT)}{seg(m.changed, STRIPE)}{seg(m.notPicked, NOT_USED)}
                     </span>
-                    <span className="sr-only">{m.suggested} suggested: {m.unchanged} kept as is, {m.changed} changed, {m.notPicked} not used</span>
+                    <span className="sr-only">{m.suggested} suggested: {m.unchanged} kept, {m.changed} changed, {m.notPicked} not used</span>
                   </Drill>
                   <span className="text-right tabular-nums"><Drill spec={{ m: 'med_suggested', k: m.name }} label={`${name} · suggested`}>{fmt(m.suggested)}</Drill></span>
                 </li>
