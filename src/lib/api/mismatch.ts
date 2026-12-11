@@ -217,6 +217,8 @@ export interface VisitDetail {
   /** Note fields cut off in the stored record, per language. */
   /** L1: per note field, whether its English text was cut off upstream. */
   notesCut?: Record<string, boolean>;
+  /** The doctor's note that can trigger a DDx re-run (visitNote.additionalComments). */
+  doctorNote?: string | null;
   /** Treatment plan as one item model (backend treatment-plan.ts). */
   plan?: PlanItem[];
   analysis: VisitAnalysis;

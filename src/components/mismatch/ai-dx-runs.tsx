@@ -7,6 +7,7 @@
  */
 import { useId, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Check, Layers } from 'lucide-react';
+import { DoctorNote } from './doctor-note';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Likelihood, SecH, type MatchDoctor } from '@/components/mismatch/visit-v2';
 import { changeParts, type Mark, type Panel, type PanelRow, type Pick } from '@/lib/ai-dx-runs';
@@ -146,8 +147,10 @@ function RunPanel({ p, multi, latest, doctor, typed, eqDoctor, why }: {
   );
 }
 
-export function AiDxRuns({ panels, initialRun, doctor, typed, eqDoctor, why }: {
+export function AiDxRuns({ panels, initialRun, doctor, typed, eqDoctor, why, note }: {
   panels: Panel[];
+  /** The doctor's note (2+ runs: shown once above the run tabs). */
+  note?: string | null;
   initialRun: number | null;
   /** The doctor cell for a pick (name, role · status · how, SNOMED code). */
   doctor: (p: Pick) => MatchDoctor;
@@ -187,6 +190,7 @@ export function AiDxRuns({ panels, initialRun, doctor, typed, eqDoctor, why }: {
           {nTyped > 0 && <span className="rounded-full bg-[#fff4d6] px-2.5 py-1 text-[#8a4b00]">{nTyped} typed, not from AI</span>}
         </div>
       )}
+      {multi && <DoctorNote text={note} className="mb-3" />}
       {!panels.length ? (
         typed.length ? (
           <div className={cn('overflow-hidden rounded-lg border text-sm', T.line)} role="table" aria-label="The doctor's diagnoses">
