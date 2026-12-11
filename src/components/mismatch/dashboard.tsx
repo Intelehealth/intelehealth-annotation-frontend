@@ -18,6 +18,7 @@ import { TreatmentTabV5 } from './treatment-v5';
 import { DoctorsTabV5 } from './doctors-v5';
 import { TatTabV5 } from './tat-v5';
 import { OrdersTabV5 } from './orders-v5';
+import { AnnotatedByDay, AnnotationGlance, FlagsByDay } from './annotation-v5';
 import { exportDashboardExcel } from './export-excel';
 import { OverviewTab } from './overview';
 import { PaedTable } from './paed-table';
@@ -253,7 +254,7 @@ export function MismatchDashboard({ workspaceId, programme = '', canExport = fal
           {tab === 'doctors' && <DoctorsTab data={data} onFlags={viewer ? undefined : () => { setFlagKind(null); setTab('annotation'); }} />}
           {tab === 'tat' && <TatTabV5 data={data} prev={prevData} prevLabel={prevLabel} />}
           {tab === 'orders' && <OrdersTabV5 data={data} grain={grain} setGrain={setGrain} prev={prevData} prevLabel={prevLabel} />}
-          {tab === 'annotation' && !viewer && <AnnotationTab data={data} prev={prevData} flagKind={flagKind} setFlagKind={setFlagKind} queueHref={queueHref} visitHref={data.member ? (uuid) => `/workspaces/${workspaceId}/mismatch/${uuid}` : undefined} />}
+          {tab === 'annotation' && !viewer && <AnnotationTab data={data} prev={prevData} prevLabel={prevLabel} flagKind={flagKind} setFlagKind={setFlagKind} queueHref={queueHref} visitHref={data.member ? (uuid) => `/workspaces/${workspaceId}/mismatch/${uuid}` : undefined} />}
         </div>
       )}
     </div>
@@ -621,34 +622,28 @@ function DoctorsTab({ data, onFlags }: { data: DashboardData; onFlags?: () => vo
 // ---------- Annotation ----------
 const MISMATCH_KEY: Record<string, string> = { 'Diagnosis only': 'ddx', 'Treatment only': 'ttx', 'Diagnosis and treatment': 'both', 'No mismatch': 'none' };
 
-function AnnotationTab({ data, prev, flagKind = null, setFlagKind, queueHref, visitHref }: { data: DashboardData; prev: DashboardData | null; flagKind?: 'ddx' | 'ttx' | null; setFlagKind?: (k: 'ddx' | 'ttx' | null) => void; queueHref?: (extra: Record<string, string>) => string; visitHref?: (uuid: string) => string }) {
+function AnnotationTab({ data, prev, prevLabel, flagKind = null, setFlagKind, queueHref, visitHref }: { data: DashboardData; prev: DashboardData | null; prevLabel: string | null; flagKind?: 'ddx' | 'ttx' | null; setFlagKind?: (k: 'ddx' | 'ttx' | null) => void; queueHref?: (extra: Record<string, string>) => string; visitHref?: (uuid: string) => string }) {
   const s = data.summary;
-  const mismatched = s.mismatch.ddx + s.mismatch.ttx + s.mismatch.both;
-  // Review status is over the mismatches in the workspace queue (follow-up-only visits are not in it).
-  const queued = s.review.done + s.review.in_progress + s.review.pending;
   return (
     <>
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
-        <Stat label="Mismatches in this period" n={mismatched} of={s.visits} ofLabel="visits in the period (follow-ups included)" accent drill={{ m: 'mismatch', k: 'any' }} />
-        <Stat label="Annotated" n={s.review.done} of={queued} ofLabel="mismatches in the queue" drill={{ m: 'annotated' }} />
-        <Stat label="In review" n={s.review.in_progress} of={queued} ofLabel="mismatches in the queue" drill={{ m: 'in_review' }} />
-        <Stat label="To review" n={s.review.pending} of={queued} ofLabel="mismatches in the queue" drill={{ m: 'to_review' }} />
-        <Stat label="Discussed with clinical team" n={s.review.discussed ?? 0} of={s.review.done} ofLabel="annotated" drill={{ m: 'discussed' }} />
+      <AnnotationGlance data={data} prev={prev} prevLabel={prevLabel} />
+      <div className="@container grid items-start gap-4 lg:grid-cols-2">
+        <FlagsByDay data={data} />
+        <AnnotatedByDay data={data} />
       </div>
-      <DoctorProgress p={data.progress} personHref={queueHref ? (id) => queueHref({ reviewer: id, range: 'all', from: '', to: '' }) : undefined} />
-      <div className="grid gap-5 lg:grid-cols-2">
+      <div className="@container grid items-start gap-4 lg:grid-cols-2">
+        <DoctorFlags data={data} visitHref={visitHref} kind={flagKind} setKind={setFlagKind} />
+        <ClinicalFlags data={data} prev={prev} />
+      </div>
+      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
         <Section title="Mismatch type" description="All visits · follow-ups included">
           <RankedList items={[
-            { name: 'Diagnosis only', count: s.mismatch.ddx },
             { name: 'Treatment only', count: s.mismatch.ttx },
+            { name: 'Diagnosis only', count: s.mismatch.ddx },
             { name: 'Diagnosis and treatment', count: s.mismatch.both },
-            { name: 'No mismatch', count: s.mismatch.none },
           ]} drill={(name) => ({ spec: { m: 'mismatch', k: MISMATCH_KEY[name] }, label: `Mismatch type: ${name}` })} />
         </Section>
-      </div>
-      <div className="@container grid items-start gap-5 lg:grid-cols-2">
-        <DoctorFlags data={data} prev={prev} visitHref={visitHref} kind={flagKind} setKind={setFlagKind} />
-        <ClinicalFlags data={data} prev={prev} />
+        <DoctorProgress p={data.progress} part="table" personHref={queueHref ? (id) => queueHref({ reviewer: id, range: 'all', from: '', to: '' }) : undefined} />
       </div>
       <Section title="Why the equivalent AI suggestion was not picked" description="Annotators' answers">
         <RankedList items={(data.ai.equivalent?.reasons ?? []).filter((r) => r.count).map((r) => ({ name: EQUIV_REASON_LABEL[r.name] ?? r.name, count: r.count }))} empty="No answers yet in this period." />
@@ -681,16 +676,7 @@ const flagSurface = (x: string | null) => (!x || x === 'unknown' ? '—' : x ===
 const FLAG_LIST_N = 10;
 const flagTitle = (t: string) => <span className="inline-flex items-center gap-2"><Flag className="h-4 w-4 text-rose-600" aria-hidden />{t}</span>;
 
-function FlagHead({ n, drill, label, rest }: { n: number; drill: DrillSpec; label: string; rest: ReactNode }) {
-  return (
-    <div className="flex flex-wrap items-baseline gap-x-2.5 tabular-nums">
-      <b className="text-4xl font-semibold leading-none">{n ? <Drill spec={drill} label={label}>{fmt(n)}</Drill> : 0}</b>
-      <span className="text-sm text-muted-foreground">{rest}</span>
-    </div>
-  );
-}
-
-function DoctorFlags({ data, prev, visitHref, kind = null, setKind }: { data: DashboardData; prev: DashboardData | null; visitHref?: (uuid: string) => string; kind?: 'ddx' | 'ttx' | null; setKind?: (k: 'ddx' | 'ttx' | null) => void }) {
+function DoctorFlags({ data, visitHref, kind = null, setKind }: { data: DashboardData; visitHref?: (uuid: string) => string; kind?: 'ddx' | 'ttx' | null; setKind?: (k: 'ddx' | 'ttx' | null) => void }) {
   const [all, setAll] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   // Opened from a Diagnosis / Treatment flag row: bring the card into view.
@@ -698,17 +684,14 @@ function DoctorFlags({ data, prev, visitHref, kind = null, setKind }: { data: Da
   const f = data.doctorFlags;
   if (!f) return null;
   const list = kind ? f.list.filter((r) => r.kind === kind) : f.list;
-  const was = prev?.doctorFlags ? prev.doctorFlags.visits : null;
   const kinds = ([['ttx', 'Treatment', f.ttx], ['ddx', 'Diagnosis', f.ddx]] as const).filter((k) => k[2]).sort((x, y) => y[2] - x[2]);
   const rows = all ? list : list.slice(0, FLAG_LIST_N);
   return (
     <div ref={ref} className="scroll-mt-4">
-    <Card title={flagTitle('Flagged by doctors')}>
-      <FlagHead n={f.visits} drill={{ m: 'doctor_flag', k: 'any' }} label="Flagged by doctors"
-        rest={<>visits{was !== null ? ` · was ${fmt(was)}` : ''}{data.summary.visits ? ` · ${pctOf(f.visits, data.summary.visits)} of ${fmt(data.summary.visits)}` : ''}</>} />
+    <Card title={<span className="inline-flex items-center gap-2"><Flag className="h-4 w-4 text-[var(--flag-ink)]" aria-hidden />Flagged by doctors</span>}>
       {f.visits ? (
         <>
-          <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-sm tabular-nums">
+          <div className="flex flex-wrap gap-x-5 gap-y-1 text-sm tabular-nums">
             {kinds.map(([k, name, n]) => (
               <span key={k}>{name} <b className="font-semibold"><Drill spec={{ m: 'doctor_flag', k }} label={`Flagged by doctors · ${name}`}>{fmt(n)}</Drill></b></span>
             ))}
@@ -767,8 +750,7 @@ function ClinicalFlags({ data, prev }: { data: DashboardData; prev: DashboardDat
   const was = prev ? prev.summary.review.redFlag ?? 0 : null;
   return (
     <Card title={flagTitle('Flagged by clinical team')}>
-      <FlagHead n={n} drill={{ m: 'red_flag' }} label="Flagged by clinical team" rest={<>visits{was !== null ? ` · was ${fmt(was)}` : ''}</>} />
-      {!n && <FlagEmpty />}
+      {n ? <p className="text-sm tabular-nums"><Drill spec={{ m: 'red_flag' }} label="Flagged by clinical team">{fmt(n)}</Drill> visits{was !== null ? <span className="text-muted-foreground"> · was {fmt(was)}</span> : null}</p> : <FlagEmpty />}
     </Card>
   );
 }
