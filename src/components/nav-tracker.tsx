@@ -2,7 +2,7 @@
 
 /**
  * Remembers, per browser tab, the last page a visit can be opened from (its full URL) and the previous URL,
- * and keeps the scroll position of every page (the app scrolls inside <main>). Used by the visit page's
+ * and the scroll position of each page when it is left (the app scrolls inside <main>). Used by the visit page's
  * in-app back (lib/back-nav.ts). Renders nothing.
  */
 import { useEffect, useRef } from 'react';
@@ -36,13 +36,13 @@ export function NavTracker() {
       else timer = setTimeout(restore, 100);
     };
     if (!isVisitPath(path)) restore();
-    let t: ReturnType<typeof setTimeout> | undefined;
-    const onScroll = () => {
-      clearTimeout(t);
-      t = setTimeout(() => { const all = scrolls(); all[url] = el.scrollTop; const keys = Object.keys(all); if (keys.length > 40) delete all[keys[0]]; store.set(SCROLL_KEY, JSON.stringify(all)); }, 150);
-    };
-    el.addEventListener('scroll', onScroll, { passive: true });
-    return () => { el.removeEventListener('scroll', onScroll); clearTimeout(t); clearTimeout(timer); };
+    // Save this page's scroll when the user leaves it by a link or button (the page swap itself resets the
+    // scroll to 0, so a scroll listener would record 0).
+    const save = () => { const all = scrolls(); all[url] = el.scrollTop; const keys = Object.keys(all); if (keys.length > 40) delete all[keys[0]]; store.set(SCROLL_KEY, JSON.stringify(all)); };
+    const onLeave = (e: Event) => { if ((e.target as Element | null)?.closest?.('a[href], button')) save(); };
+    document.addEventListener('click', onLeave, true);
+    window.addEventListener('pagehide', save);
+    return () => { document.removeEventListener('click', onLeave, true); window.removeEventListener('pagehide', save); clearTimeout(timer); };
   }, [url, path]);
   return null;
 }
