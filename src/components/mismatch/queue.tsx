@@ -229,6 +229,11 @@ export function MismatchQueue({ workspaceId, tab, refreshKey, onCounts, canAnnot
             <div className="flex flex-col items-center gap-3 px-4 py-10 text-center text-sm text-muted-foreground">
               No visits match these filters
               <div className="flex flex-wrap justify-center gap-2">
+                {q.q && (
+                  <button type="button" onClick={() => set({ q: undefined })} className="inline-flex min-h-9 items-center rounded-lg border border-control bg-surface px-3 text-[13px] text-foreground hover:bg-raised max-[719px]:min-h-11">
+                    Clear search
+                  </button>
+                )}
                 {activeFilters(q, tab).slice(-2).map((k) => {
                   const f = FILTER[k];
                   const v = f.opts?.find((o) => o.value === q[k])?.label;
@@ -329,7 +334,7 @@ function Row({ v, workspaceId, view, select, archivedBefore }: {
         <div className="font-medium">Dr: {v.doctorDx.map(displayName).join(', ') || '—'}</div>
       </td>
       <td className="block pt-1 sm:table-cell sm:px-4 sm:py-3"><TypeBadge type={v.mismatchType} /></td>
-      <td className="block pt-1 sm:table-cell sm:max-w-[320px] sm:px-4 sm:py-3">
+      <td className="block pt-1 sm:table-cell sm:max-w-[260px] sm:px-4 sm:py-3">
         <div className="flex flex-wrap gap-1">
           {v.referral && <Pill tone={v.referral.urgent ? 'neg' : 'n'}>{v.referral.urgent ? 'Urgent referral' : 'Referred'}: {displayName(v.referral.specialist)}</Pill>}
           {v.doctorResponded === false && <Pill tone="warn">{NO_RESPONSE_LABEL}</Pill>}
@@ -341,12 +346,12 @@ function Row({ v, workspaceId, view, select, archivedBefore }: {
           {v.highlights.length > 3 && <span className="hidden self-center text-xs text-muted-foreground sm:inline">+{v.highlights.length - 3} more</span>}
         </div>
       </td>
-      <td className="block pt-1 sm:table-cell sm:px-4 sm:py-3">
+      <td className="block pt-1 sm:table-cell sm:w-[150px] sm:min-w-[150px] sm:px-4 sm:py-3">
         <div className="flex items-center gap-1.5 whitespace-nowrap">
           <StatusBadge status={v.review.status} />
         </div>
-        {v.review.followUp && <div className="mt-1"><Pill tone="neg"><Flag className="mr-1 inline h-3 w-3 align-[-2px]" />{RED_FLAG_LABEL}</Pill></div>}
-        {v.review.discussed && <div className="mt-1"><Pill tone="pos" title={`Discussed with clinical team · ${fmtDate(v.review.discussed.at)} · ${v.review.discussed.by}`}>Discussed · {fmtDay(v.review.discussed.at)}</Pill></div>}
+        {v.review.followUp && <div className="mt-1"><Pill tone="neg" className="h-auto min-h-5 whitespace-normal py-0.5"><Flag className="mr-1 inline h-3 w-3 shrink-0 align-[-2px]" />{RED_FLAG_LABEL}</Pill></div>}
+        {v.review.discussed && <div className="mt-1"><Pill tone="pos" className="h-auto min-h-5 whitespace-normal py-0.5" title={`Discussed with clinical team · ${fmtDate(v.review.discussed.at)} · ${v.review.discussed.by}`}>Discussed · {fmtDay(v.review.discussed.at)}</Pill></div>}
         {/* #27 status = mine; who else finished it (only people this viewer may see) */}
         {v.review.annotatedBy && <div className="mt-1 max-w-[180px] text-xs text-muted-foreground">Annotated by {v.review.annotatedBy}</div>}
         {v.review.status === 'done' && (v.review.ddxVerdict || v.review.ttxVerdict) && (

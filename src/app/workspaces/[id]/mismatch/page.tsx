@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactElement } from 'react';
 import { ArrowLeft, CheckCheck, Inbox, NotebookPen, Rows3, Settings, Stethoscope } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { MismatchQueue } from '@/components/mismatch/queue';
@@ -140,7 +140,8 @@ export default function MismatchWorkspacePage() {
       <SyncBar state={sync} onSync={acl?.canSync ? syncNow : undefined} newCount={newCount} clientError={syncFailedAt} />
       {error && <p className="text-sm text-destructive">{error}</p>}
 
-      <nav aria-label="Queue" className="flex gap-1 overflow-x-auto border-b [scrollbar-width:none]">
+      <ScrollFade>
+      <nav aria-label="Queue" className="flex gap-1 overflow-x-auto border-b [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {([
           ['todo', 'To annotate', Inbox, counts?.todo],
           ['done', 'Annotated by me', CheckCheck, counts?.done],
@@ -156,6 +157,7 @@ export default function MismatchWorkspacePage() {
           </button>
         ))}
       </nav>
+      </ScrollFade>
 
       {finished && (
         <div role="status" className="flex items-center justify-between rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm text-emerald-900">
@@ -166,5 +168,26 @@ export default function MismatchWorkspacePage() {
 
       <MismatchQueue workspaceId={id} tab={tab} refreshKey={refreshKey} onCounts={onCounts} canAnnotate={!!acl?.canAnnotate} onTab={pickTab} />
     </Shell>
+  );
+}
+
+/** Right-edge fade while the tab row has more off-screen (same cue as the dashboard TabBar). */
+function ScrollFade({ children }: { children: ReactElement }) {
+  const box = useRef<HTMLDivElement>(null);
+  const [more, setMore] = useState(false);
+  useEffect(() => {
+    const el = box.current?.firstElementChild as HTMLElement | null;
+    if (!el) return;
+    const check = () => setMore(el.scrollWidth - el.clientWidth - el.scrollLeft > 4);
+    check();
+    el.addEventListener('scroll', check, { passive: true });
+    const ro = new ResizeObserver(check); ro.observe(el);
+    return () => { el.removeEventListener('scroll', check); ro.disconnect(); };
+  }, []);
+  return (
+    <div ref={box} className="relative">
+      {children}
+      <div aria-hidden className={cn('pointer-events-none absolute bottom-px right-0 top-0 w-6 bg-gradient-to-r from-transparent to-background transition-opacity', more ? 'opacity-100' : 'opacity-0')} />
+    </div>
   );
 }

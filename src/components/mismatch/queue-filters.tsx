@@ -248,7 +248,7 @@ function FacetMenu({ f, value, opts, count, open, onOpenChange, onPick }: {
       <PopoverContent align="start" className="w-[300px] p-0 motion-reduce:animate-none"
         onOpenAutoFocus={(e) => { if (!searchable) { e.preventDefault(); cmd.current?.focus(); } }}>
         <Command ref={cmd} tabIndex={-1} className="outline-none">
-          {searchable && <CommandInput placeholder={`Search ${f.label.toLowerCase()}`} />}
+          {searchable && <CommandInput placeholder={`Search ${f.label}`} />}
           <CommandList className="max-h-[300px]">
             <CommandEmpty>No match</CommandEmpty>
             <CommandGroup heading={f.label}>
@@ -262,7 +262,7 @@ function FacetMenu({ f, value, opts, count, open, onOpenChange, onPick }: {
           </CommandList>
           {value && (
             <div className="border-t border-rule p-1">
-              <button type="button" onClick={() => { onPick(undefined); onOpenChange(false); }} className="h-9 w-full rounded-md text-[13px] text-muted-foreground hover:bg-raised">Clear {f.label.toLowerCase()}</button>
+              <button type="button" onClick={() => { onPick(undefined); onOpenChange(false); }} className="h-9 w-full rounded-md text-[13px] text-muted-foreground hover:bg-raised">Clear {f.label}</button>
             </div>
           )}
         </Command>
@@ -314,7 +314,7 @@ function DateMenu({ q, set, presets, months, idSearch, phone }: {
             className="flex min-h-9 w-full items-center gap-2.5 rounded-md px-2.5 text-left hover:bg-raised max-[719px]:min-h-11">
             <OptRow on={allOn} label="All dates" />
           </button>
-          <div className="mt-1 grid grid-cols-2 gap-1.5 border-t border-rule px-2.5 pb-1.5 pt-2">
+          <div className="mt-1 grid grid-cols-1 gap-1.5 border-t border-rule px-2.5 pb-1.5 pt-2">
             <label className="min-w-0 flex-1 text-[11px] font-semibold text-faint">From
               <input type="date" value={from} max={to || undefined} onChange={(e) => setFrom(e.target.value)}
                 className="mt-0.5 block h-8 w-full min-w-0 rounded-md border border-control bg-surface px-1.5 text-[13px] font-normal text-foreground [color-scheme:light] dark:[color-scheme:dark] max-[719px]:h-11 max-[719px]:text-base" />
@@ -324,7 +324,7 @@ function DateMenu({ q, set, presets, months, idSearch, phone }: {
                 className="mt-0.5 block h-8 w-full min-w-0 rounded-md border border-control bg-surface px-1.5 text-[13px] font-normal text-foreground [color-scheme:light] dark:[color-scheme:dark] max-[719px]:h-11 max-[719px]:text-base" />
             </label>
             <button type="button" disabled={!validRange(from, to)} onClick={() => pick({ from, to, range: undefined })}
-              className={cn(btn, 'col-span-2 h-8 justify-center px-2.5 disabled:opacity-50 max-[719px]:h-11')} aria-label={validRange(from, to) ? `Use ${rangeLabel(from, to)}` : 'Use'}>{validRange(from, to) ? `Use ${rangeLabel(from, to)}` : 'Use'}</button>
+              className={cn(btn, 'w-full h-8 justify-center px-2.5 disabled:opacity-50 max-[719px]:h-11')} aria-label={validRange(from, to) ? `Use ${rangeLabel(from, to)}` : 'Use'}>{validRange(from, to) ? `Use ${rangeLabel(from, to)}` : 'Use'}</button>
           </div>
         </div>
         <div className="max-h-[360px] overflow-auto p-1 max-[719px]:max-h-none">
@@ -402,9 +402,9 @@ function FilterSheet({ open, onOpenChange, phone, q, set, data, shown, options, 
             <div role="radiogroup" aria-label={sf.label} className="pt-2">
               {(sf.search || options(sf).length > 8) && (
                 <label className="relative mb-2 block">
-                  <span className="sr-only">Search {sf.label.toLowerCase()}</span>
+                  <span className="sr-only">Search {sf.label}</span>
                   <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-faint" aria-hidden />
-                  <input value={find} onChange={(e) => setFind(e.target.value)} placeholder={`Search ${sf.label.toLowerCase()}`}
+                  <input value={find} onChange={(e) => setFind(e.target.value)} placeholder={`Search ${sf.label}`}
                     className="h-11 w-full rounded-lg border border-control bg-surface pl-8 pr-2.5 text-base" />
                 </label>
               )}
