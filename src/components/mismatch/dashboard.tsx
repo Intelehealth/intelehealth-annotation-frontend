@@ -1,9 +1,6 @@
 'use client';
 
 import { Fragment, ReactNode, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis,
-} from 'recharts';
 import { ChevronDown, ChevronUp, Download, Flag, Loader2, SlidersHorizontal } from 'lucide-react';
 import Link from 'next/link';
 import { Select, SelectContent, SelectItem, SelectTrigger } from '@/components/ui/select';
@@ -17,10 +14,10 @@ import {
 import { cn } from '@/lib/utils';
 import { diagnosisPatternParts, DoctorProgress } from './insights';
 import { Card, DiagnosisTabV2, Seg } from './diagnosis-v2';
+import { TreatmentTabV5 } from './treatment-v5';
 import { exportDashboardExcel } from './export-excel';
 import { OverviewTab } from './overview';
 import { PaedTable } from './paed-table';
-import { periods as trendPeriods, Trend } from './trend-svg';
 import { CasePatternsSection } from './case-patterns';
 import { earlierRanges, presetRange } from '@/lib/period-range';
 import { MIN_DOCTOR_N } from '@/lib/dashboard-tables';
@@ -30,13 +27,10 @@ import { bucketRows, type Grain } from '@/lib/trend-grain';
 import { rate, TableSearch, useRowFilter } from './shared';
 import { Drill, DrillProvider } from './drill-link';
 import { useWrittenView, WrittenViewProvider } from './dx-view';
-import { bucketRange, drillHref, type DrillSpec } from '@/lib/drill';
-import { barTop, FloatingTip, inSection, RechartsTip, useFloatingTip } from './chart-tip';
-import { countTip, partsTip, tipLabel } from '@/lib/chart-tooltip';
+import { drillHref, type DrillSpec } from '@/lib/drill';
+import { barTop, FloatingTip, inSection, useFloatingTip } from './chart-tip';
+import { partsTip, tipLabel } from '@/lib/chart-tooltip';
 
-// White / blue / navy palette.
-// Theme variables (globals.css), so the charts follow light / dark.
-const C = { navy: 'var(--c-navy)', blue: 'var(--c-blue)', sky: 'var(--c-sky)', light: 'var(--c-light)', slate: 'var(--c-slate)', faint: 'var(--grid)' };
 
 // ---------- period presets (IST calendar; B2: built by the pure presetRange) ----------
 const PERIODS: { key: string; label: string; range: () => [string | undefined, string | undefined] }[] = [
@@ -92,6 +86,8 @@ export function MismatchDashboard({ workspaceId, programme = '', canExport = fal
   // Default: only AI diagnoses the doctor clicked; 'assisted' adds AI suggestions the doctor wrote as their own.
   const [dxMatch, setDxMatch] = useState<'clicked' | 'assisted'>('clicked');
   const [tab, setTab] = useState<TabKey>('overview');
+  // D2 / D2b: the purple flag rows open Annotation › Flagged by doctors filtered to that kind.
+  const [flagKind, setFlagKind] = useState<'ddx' | 'ttx' | null>(null);
   const [data, setData] = useState<DashboardData | null>(null);
   const [loadedKey, setLoadedKey] = useState("");
   const [exporting, setExporting] = useState(false);
@@ -245,12 +241,12 @@ export function MismatchDashboard({ workspaceId, programme = '', canExport = fal
             <p className="text-xs text-muted-foreground">All visits · follow-ups included</p>
           )}
           {tab === 'overview' && <OverviewTab data={data} population={population} prev={prevData} prevLabel={prevLabel} annotationOpen={!viewer} onTab={(t) => setTab(t)} />}
-          {tab === 'diagnosis' && <DiagnosisTab data={data} grain={grain} setGrain={setGrain} prev={prevData} prevLabel={prevLabel} />}
-          {tab === 'treatment' && <TreatmentTab data={data} grain={grain} setGrain={setGrain} prev={prevData} prevLabel={prevLabel} />}
+          {tab === 'diagnosis' && <DiagnosisTab data={data} grain={grain} setGrain={setGrain} prev={prevData} prevLabel={prevLabel} onFlags={viewer ? undefined : () => { setFlagKind('ddx'); setTab('annotation'); }} />}
+          {tab === 'treatment' && <TreatmentTab data={data} grain={grain} setGrain={setGrain} prev={prevData} prevLabel={prevLabel} onFlags={viewer ? undefined : () => { setFlagKind('ttx'); setTab('annotation'); }} />}
           {tab === 'doctors' && <DoctorsTab data={data} />}
           {tab === 'tat' && <TatTab data={data} />}
           {tab === 'orders' && <OrdersTab data={data} />}
-          {tab === 'annotation' && !viewer && <AnnotationTab data={data} prev={prevData} queueHref={queueHref} visitHref={data.member ? (uuid) => `/workspaces/${workspaceId}/mismatch/${uuid}` : undefined} />}
+          {tab === 'annotation' && !viewer && <AnnotationTab data={data} prev={prevData} flagKind={flagKind} setFlagKind={setFlagKind} queueHref={queueHref} visitHref={data.member ? (uuid) => `/workspaces/${workspaceId}/mismatch/${uuid}` : undefined} />}
         </div>
       )}
     </div>
@@ -440,7 +436,7 @@ const DxCells = ({ r, at, what }: { r: DxAgg; at: At; what: string }) => {
 
 const byName = (r: { name: string }) => r.name;
 
-function DiagnosisTab({ data, grain, setGrain, prev, prevLabel }: { data: DashboardData; grain: Grain; setGrain: (g: Grain) => void; prev: DashboardData | null; prevLabel: string | null }) {
+function DiagnosisTab({ data, grain, setGrain, prev, prevLabel, onFlags }: { data: DashboardData; grain: Grain; setGrain: (g: Grain) => void; prev: DashboardData | null; prevLabel: string | null; onFlags?: () => void }) {
   // #35 In "+ Written by doctor" the equivalent suggestions already count as picks (inside Top 5).
   const written = useWrittenView();
   const days = useMemo(() => [...bucket(data.ai.byDay, grain)].reverse(), [data, grain]);
@@ -459,7 +455,7 @@ function DiagnosisTab({ data, grain, setGrain, prev, prevLabel }: { data: Dashbo
       // Overview v5: the Paediatric table's diagnosis rows sit after "Right list, wrong order".
       ...(x.id === 'wrong-order' ? [{ id: 'paed', title: LABEL.paedVsGeneral, node: <><p className="px-5 pt-3 text-xs text-muted-foreground">Paediatric = age {data.ai.headline.paediatricMaxAge} or under · {aiBase(data)}</p><PaedTable data={data} kind="dx" /></> }] : [])]),
   ];
-  return <DiagnosisTabV2 data={data} grain={grain} setGrain={setGrain} prev={prev} prevLabel={prevLabel} more={more} />;
+  return <DiagnosisTabV2 data={data} grain={grain} setGrain={setGrain} prev={prev} prevLabel={prevLabel} more={more} onFlags={onFlags} />;
 }
 
 /**
@@ -522,192 +518,101 @@ function EquivalentPanel({ data, inline = false }: { data: DashboardData; /** v2
   );
 }
 
-// ---------- Treatment ----------
-/** #14: the three case-level treatment outcomes, as tiles and by day / week / month. */
-const TTX_CASES = [
-  { key: 'casesUnchanged', m: 'ttx_unchanged', label: 'AI medicine kept as is', note: 'At least one AI medicine kept unchanged' },
-  { key: 'casesChanged', m: 'ttx_changed', label: 'AI medicine changed', note: 'At least one AI medicine kept with a change' },
-  { key: 'casesNotPicked', m: 'ttx_not_used', label: 'AI medications not used', note: 'At least one AI medicine not selected' },
-  { key: 'casesAdded', m: 'ttx_added', label: 'Doctor added a medicine', note: 'At least one medicine the AI did not suggest' },
-] as const;
-
-function TreatmentTab({ data, grain, setGrain, prev, prevLabel }: { data: DashboardData; grain: Grain; setGrain: (g: Grain) => void; prev: DashboardData | null; prevLabel: string | null }) {
+// ---------- Treatment (v5, UI-UX SPEC-dashboard.md D2) ----------
+function TreatmentTab({ data, grain, setGrain, prev, prevLabel, onFlags }: { data: DashboardData; grain: Grain; setGrain: (g: Grain) => void; prev: DashboardData | null; prevLabel: string | null; onFlags?: () => void }) {
   const periods = useMemo(() => [...bucket(data.ai.byDay, grain)].reverse(), [data, grain]);
-  const trend = useMemo(() => periods.filter((r) => r.ttxGenerated > 0), [periods]);
+  const more = [
+    { id: 'patterns', title: 'Case patterns', node: (
+      <CasePatternsSection kind="ttx" patterns={data.ai.headline.all.patterns} prev={prev?.ai.headline.all.patterns ?? null}
+        prevLabel={prev ? prevLabel : null} rows={periods} grain={grain} base={aiBase(data)} />
+    ) },
+    { id: 'added-for', title: 'Added medicine by diagnosis', node: (
+      <RankedList items={data.addedForDiagnosis} drill={(name) => ({ spec: { m: 'added_for', k: name }, label: `Medicine added: ${name}` })} />
+    ) },
+    ...(data.plan ? [{ id: 'plan', title: 'Treatment plan by type', node: <PlanTable data={data} /> }] : []),
+  ];
+  const paed = (
+    <Card labelId="tx-paed" title={LABEL.paedVsGeneral}>
+      <p className="-mt-2 mb-2 text-xs text-muted-foreground">Paediatric = age {data.ai.headline.paediatricMaxAge} or under · {aiBase(data)}</p>
+      <PaedTable data={data} kind="tx" />
+    </Card>
+  );
+  return <TreatmentTabV5 data={data} grain={grain} setGrain={setGrain} prevLabel={prevLabel} onFlags={onFlags} medTable={<MedReport data={data} />} more={more} paed={paed} />;
+}
+
+/** "By AI medicine" Table view: every column of the old medicine report (what changed, paediatric, sort, search). */
+function MedReport({ data }: { data: DashboardData }) {
   const [sort, setSort] = useState<'suggested' | 'changed' | 'notPicked'>('suggested');
-  const ct = data.ai.changeTypes;
-  const totalChanges = Object.values(ct).reduce((a, b) => a + b, 0);
   const sorted = useMemo(() => [...data.ai.medicines].sort((a, b) => b[sort] - a[sort]), [data, sort]);
   const medSearch = useRowFilter(sorted, byName);
   const meds = medSearch.filtered;
-  const addedSearch = useRowFilter(data.ai.addedMedicines, byName);
-  const h = data.ai.headline.all;
-  const ttxTrend = useMemo(() => trendPeriods(data.ai.byDay), [data]);
   return (
     <>
-      <CasePatternsSection kind="ttx" patterns={h.patterns} prev={prev?.ai.headline.all.patterns ?? null}
-        prevLabel={prev ? prevLabel : null} rows={periods} grain={grain} base={aiBase(data)} />
-      <div className="grid gap-5 sm:grid-cols-2">
-        {TTX_CASES.map((c) => (
-          <Section key={c.key} title={c.label} description={`${c.note} · ${aiBase(data)}`}>
-            <div className="flex items-baseline gap-3 px-4 py-3">
-              <span className="text-3xl font-semibold tabular-nums text-slate-900"><Drill spec={{ m: c.m }} label={c.label}>{pctOf(h[c.key], h.ttxGenerated)}</Drill></span>
-              <span className="text-sm text-slate-500"><Drill spec={{ m: c.m }} label={c.label}>{fmt(h[c.key])}</Drill> of <Drill spec={{ m: 'ttx_generated' }} label="TTx cases">{fmt(h.ttxGenerated)}</Drill> TTx cases</span>
-            </div>
-          </Section>
+      <div className="mb-2 flex flex-wrap items-center justify-end gap-2">
+        <TableSearch q={medSearch.q} setQ={medSearch.setQ} shown={meds.length} total={sorted.length} placeholder="Find a medicine…" />
+        <select aria-label="Sort" className="h-8 rounded-md border bg-surface px-2 text-xs" value={sort} onChange={(e) => setSort(e.target.value as typeof sort)}>
+          <option value="suggested">Most suggested</option>
+          <option value="changed">Most changed</option>
+          <option value="notPicked">Most not picked</option>
+        </select>
+      </div>
+      <Table empty={!meds.length} head={(
+        <tr>
+          <th className={th}>Medicine</th><th className={thR}>Suggested</th><th className={th}>Kept · changed · not used</th>
+          <th className={th}>What changed</th><th className={thR}>Paediatric</th>
+        </tr>
+      )}>
+        {meds.map((m) => (
+          <tr key={m.name}>
+            <td className={td}>{displayName(m.name)}</td>
+            <td className={tdR}><Drill spec={{ m: 'med_suggested', k: m.name }} label={`${displayName(m.name)} · suggested`}>{fmt(m.suggested)}</Drill></td>
+            <td className={cn(td, 'min-w-[200px]')}>
+              <MedShareBar name={displayName(m.name)} unchanged={m.unchanged} changed={m.changed} notPicked={m.notPicked} suggested={m.suggested} />
+              <div className="mt-1 text-[11px] tabular-nums text-muted-foreground">
+                <Drill spec={{ m: 'med_unchanged', k: m.name }} label={`${displayName(m.name)} · kept`}>{pctOf(m.unchanged, m.suggested)}</Drill> · <Drill spec={{ m: 'med_changed', k: m.name }} label={`${displayName(m.name)} · changed`}>{pctOf(m.changed, m.suggested)}</Drill> · <Drill spec={{ m: 'med_not_used', k: m.name }} label={`${displayName(m.name)} · not used`}>{pctOf(m.notPicked, m.suggested)}</Drill>
+              </div>
+            </td>
+            <td className={cn(td, 'text-xs text-muted-foreground')}>
+              {(Object.keys(CHANGE_LABEL) as ChangeType[]).filter((k) => m.changes[k]).map((k) => `${CHANGE_LABEL[k]} ${m.changes[k]}`).join(' · ') || '—'}
+            </td>
+            <td className={tdR}>{m.paediatric ? fmt(m.paediatric) : '—'}</td>
+          </tr>
         ))}
-      </div>
-      {/* Overview v5 moved these here until D2: no deltas (Treatment stays "Not compared"). */}
-      <div className="flex flex-wrap gap-x-6 gap-y-1 rounded-lg border bg-card px-4 py-3 text-[13px] text-muted-foreground tabular-nums">
-        <span>AI medicines per case <b className="font-semibold text-foreground">{h.ttxGenerated ? (h.aiMedicines / h.ttxGenerated).toFixed(1) : '—'}</b> <span className="text-xs">{fmt(h.aiMedicines)} medicines</span></span>
-        <span>Visits with AI medicines <b className="font-semibold text-foreground"><Drill spec={{ m: 'ttx_generated' }} label="Visits with AI medicines">{pctOf(h.ttxGenerated, h.visits)}</Drill></b> <span className="text-xs">{fmt(h.ttxGenerated)} of {fmt(h.visits)}</span></span>
-      </div>
-      <Section title={`Kept / changed / not used / added by ${grain}`} description={`% of TTx cases · ${aiBase(data)}`}
-        action={<Seg label="Trend by" value={grain} onChange={setGrain} options={[{ key: 'day', label: 'Day' }, { key: 'week', label: 'Week' }, { key: 'month', label: 'Month' }]} />}>
-        <Table empty={!trend.length} head={(
-          <tr>
-            <th className={th}>{grain === 'day' ? 'Date' : grain === 'week' ? 'Week of' : 'Month'}</th>
-            <th className={thR}>TTx cases</th>
-            {TTX_CASES.map((c) => <th key={c.key} className={thR}>{c.label}</th>)}
-          </tr>
-        )}>
-          {trend.map((r) => (
-            <tr key={r.name}>
-              <td className={cn(td, 'whitespace-nowrap')}>{r.name}</td>
-              <td className={tdR}><Drill spec={{ m: 'ttx_generated', ...bucketRange(r.name, grain) }} label={`${r.name} · TTx cases`}>{fmt(r.ttxGenerated)}</Drill></td>
-              {TTX_CASES.map((c) => <td key={c.key} className={tdR}><Drill spec={{ m: c.m, ...bucketRange(r.name, grain) }} label={`${r.name} · ${c.label}`}>{fmt(r[c.key])} ({pctOf(r[c.key], r.ttxGenerated)})</Drill></td>)}
-            </tr>
-          ))}
-        </Table>
-      </Section>
-      <Section title="Treatment over time" description={`${ttxTrend.weekly ? 'Weekly' : 'Daily'} · % of TTx cases`}>
-        <div className="px-5 py-4">
-          <Trend rows={ttxTrend.rows} weekly={ttxTrend.weekly} base={(r) => r.ttx} gapNote={(r) => `${r.ttx} TTx cases`}
-            lines={[{ key: 'kept', label: 'AI medicine kept as is', color: 'var(--data)' }, { key: 'changed', label: 'AI medicine changed', color: 'var(--foreground)' }]} />
-        </div>
-      </Section>
-      <div className="grid gap-5 xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-        <Section title="Type of change" description={`Changed AI medicines · ${aiBase(data)}`}>
-          {!totalChanges ? <Empty>No changed medicines in this period.</Empty> : (
-            <div className="h-64 px-2 py-3">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart layout="vertical" data={(Object.keys(CHANGE_LABEL) as ChangeType[]).map((k) => ({ name: CHANGE_LABEL[k], n: ct[k] }))} margin={{ top: 0, right: 16, left: 40, bottom: 0 }}>
-                  <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke={C.faint} />
-                  <XAxis type="number" tick={{ fontSize: 11 }} />
-                  <YAxis type="category" dataKey="name" tick={{ fontSize: 11 }} width={120} />
-                  <Tooltip cursor={{ fill: 'var(--raised)' }} isAnimationActive={false} wrapperStyle={{ outline: 'none' }}
-                    content={<RechartsTip build={(label, p) => countTip(label, [{ name: 'Medicines', color: C.blue, count: Number(p[0]?.value) || 0 }])} />} />
-                  <Bar dataKey="n" name="Medicines" fill={C.blue} radius={[0, 3, 3, 0]} />
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
-          )}
-          {!!totalChanges && (
-            <div className="flex flex-wrap gap-x-4 gap-y-1 px-4 pb-3 text-xs text-slate-600">
-              {(Object.keys(CHANGE_LABEL) as ChangeType[]).filter((k) => ct[k]).map((k) => (
-                <span key={k}>{CHANGE_LABEL[k]} <Drill spec={{ m: 'change', k }} label={`Changed AI medicines · ${CHANGE_LABEL[k]}`} className="tabular-nums">{fmt(ct[k])}</Drill></span>
-              ))}
-            </div>
-          )}
-        </Section>
-        <Section title="Medicines doctors added, by diagnosis" description={aiBase(data)}>
-          <RankedList items={data.addedForDiagnosis} drill={(name) => ({ spec: { m: 'added_for', k: name }, label: `Medicine added: ${name}` })} />
-        </Section>
-      </div>
+      </Table>
+    </>
+  );
+}
 
-      <Section title="Report by AI medicine" description={`% of times suggested · ${aiBase(data)}`}
-        action={(
-          <div className="flex items-center gap-2">
-            <TableSearch q={medSearch.q} setQ={medSearch.setQ} shown={meds.length} total={sorted.length} placeholder="Find a medicine…" />
-            <select className="h-8 rounded-md border bg-white px-2 text-xs" value={sort} onChange={(e) => setSort(e.target.value as typeof sort)}>
-              <option value="suggested">Most suggested</option>
-              <option value="changed">Most changed</option>
-              <option value="notPicked">Most not picked</option>
-            </select>
-          </div>
-        )}>
-        <div className="flex flex-wrap gap-3 px-4 pt-3 text-xs text-slate-600">
-          {[['bg-[#1d5fbf]', 'Unchanged'], ['bg-[#e9a23b]', 'Changed'], ['bg-[#c3c8cf]', 'Not used']].map(([c, l]) => <span key={l} className="inline-flex items-center gap-1.5"><i className={cn('inline-block h-2.5 w-2.5 rounded-sm', c)} />{l}</span>)}
-        </div>
-        <Table empty={!meds.length} head={(
-          <tr>
-            <th className={th}>Medicine</th><th className={thR}>Suggested</th><th className={th}>Unchanged · changed · not used</th>
-            <th className={th}>What changed</th><th className={thR}>Paediatric</th>
+/** R2: the whole treatment plan by item type, from the generic model (non-medicine types: AI not suggesting yet). */
+function PlanTable({ data }: { data: DashboardData }) {
+  if (!data.plan) return null;
+  return (
+    <>
+      <p className="px-5 pt-3 text-xs text-muted-foreground">% of visits · {aiBase(data)}</p>
+      <Table head={(
+        <tr>
+          <th className={th}>Type</th><th className={thR}>AI suggested</th><th className={thR}>Kept</th><th className={thR}>Changed</th>
+          <th className={thR}>Not used</th><th className={thR}>Doctor added</th><th className={thR}>Doctor entered</th>
+        </tr>
+      )}>
+        {data.plan.map((p) => (
+          <tr key={p.type}>
+            <td className={cn(td, 'font-medium')}>{PLAN_TYPE_LABEL[p.type]}</td>
+            {p.aiAvailable ? (
+              <>
+                <td className={tdR}>{pctOf(p.generated, p.visits)}</td>
+                <td className={tdR}>{pctOf(p.casesUnchanged, p.generated)}</td>
+                <td className={tdR}>{pctOf(p.casesChanged, p.generated)}</td>
+                <td className={tdR}>{pctOf(p.casesNotPicked, p.generated)}</td>
+                <td className={tdR}>{pctOf(p.casesAdded, p.generated)}</td>
+              </>
+            ) : (
+              <td colSpan={5} className={cn(td, 'text-center text-xs text-muted-foreground')}>AI not suggesting yet</td>
+            )}
+            <td className={tdR}>{fmt(p.doctorEntered)} <span className="text-xs text-muted-foreground">({pctOf(p.doctorEntered, p.visits)})</span></td>
           </tr>
-        )}>
-          {meds.map((m) => (
-            <tr key={m.name}>
-              <td className={td}>{displayName(m.name)}</td>
-              <td className={tdR}><Drill spec={{ m: 'med_suggested', k: m.name }} label={`${displayName(m.name)} · suggested`}>{fmt(m.suggested)}</Drill></td>
-              <td className={cn(td, 'min-w-[200px]')}>
-                {/* D8: 100% bar per medicine, with the shares under it */}
-                <MedShareBar name={displayName(m.name)} unchanged={m.unchanged} changed={m.changed} notPicked={m.notPicked} suggested={m.suggested} />
-                <div className="mt-1 text-[11px] tabular-nums text-slate-500">
-                  <Drill spec={{ m: 'med_unchanged', k: m.name }} label={`${displayName(m.name)} · unchanged`}>{pctOf(m.unchanged, m.suggested)}</Drill> · <Drill spec={{ m: 'med_changed', k: m.name }} label={`${displayName(m.name)} · changed`}>{pctOf(m.changed, m.suggested)}</Drill> · <Drill spec={{ m: 'med_not_used', k: m.name }} label={`${displayName(m.name)} · not used`}>{pctOf(m.notPicked, m.suggested)}</Drill>
-                </div>
-              </td>
-              <td className={cn(td, 'text-xs text-slate-500')}>
-                {(Object.keys(CHANGE_LABEL) as ChangeType[]).filter((k) => m.changes[k]).map((k) => `${CHANGE_LABEL[k]} ${m.changes[k]}`).join(' · ') || '—'}
-              </td>
-              <td className={tdR}>{m.paediatric ? fmt(m.paediatric) : '—'}</td>
-            </tr>
-          ))}
-        </Table>
-      </Section>
-
-      {/* R2: the whole treatment plan by item type, from the generic model (non-medicine types: AI not suggesting yet). */}
-      {data.plan && (
-        <Section title="Treatment plan by type" description={`% of visits · ${aiBase(data)}`}>
-          <Table head={(
-            <tr>
-              <th className={th}>Type</th><th className={thR}>AI suggested</th><th className={thR}>Kept</th><th className={thR}>Changed</th>
-              <th className={thR}>Not used</th><th className={thR}>Doctor added</th><th className={thR}>Doctor entered</th>
-            </tr>
-          )}>
-            {data.plan.map((p) => (
-              <tr key={p.type}>
-                <td className={cn(td, 'font-medium')}>{PLAN_TYPE_LABEL[p.type]}</td>
-                {p.aiAvailable ? (
-                  <>
-                    <td className={tdR}>{pctOf(p.generated, p.visits)}</td>
-                    <td className={tdR}>{pctOf(p.casesUnchanged, p.generated)}</td>
-                    <td className={tdR}>{pctOf(p.casesChanged, p.generated)}</td>
-                    <td className={tdR}>{pctOf(p.casesNotPicked, p.generated)}</td>
-                    <td className={tdR}>{pctOf(p.casesAdded, p.generated)}</td>
-                  </>
-                ) : (
-                  <td colSpan={5} className={cn(td, 'text-center text-xs text-slate-500')}>AI not suggesting yet</td>
-                )}
-                <td className={tdR}>{fmt(p.doctorEntered)} <span className="text-xs text-slate-500">({pctOf(p.doctorEntered, p.visits)})</span></td>
-              </tr>
-            ))}
-          </Table>
-        </Section>
-      )}
-
-      <Section title="Medicines the doctor added" description={`Commonest dose · frequency · duration · ${aiBase(data)}`}
-        action={<TableSearch q={addedSearch.q} setQ={addedSearch.setQ} shown={addedSearch.filtered.length} total={data.ai.addedMedicines.length} placeholder="Find a medicine…" />}>
-        <Table empty={!addedSearch.filtered.length} head={(
-          <tr>
-            <th className={th}>Medicine</th><th className={thR}>Times added</th><th className={thR}>Paediatric</th>
-            <th className={th}>Dose</th><th className={th}>Frequency</th><th className={th}>Duration</th>
-          </tr>
-        )}>
-          {addedSearch.filtered.map((m) => (
-            <tr key={m.name}>
-              <td className={td}>{displayName(m.name)}</td>
-              <td className={tdR}><Drill spec={{ m: 'med_added', k: m.name }} label={`${displayName(m.name)} · added by the doctor`}>{fmt(m.count)}</Drill></td>
-              <td className={tdR}>{m.paediatric ? fmt(m.paediatric) : '—'}</td>
-              <td className={cn(td, 'text-xs text-slate-600')}>{m.dose ?? '—'}</td>
-              <td className={cn(td, 'text-xs text-slate-600')}>{m.frequency ?? '—'}</td>
-              <td className={cn(td, 'text-xs text-slate-600')}>{m.duration ?? '—'}</td>
-            </tr>
-          ))}
-        </Table>
-      </Section>
-      <Section title={LABEL.paedVsGeneral} description={`Paediatric = age ${data.ai.headline.paediatricMaxAge} or under · ${aiBase(data)}`}>
-        <PaedTable data={data} kind="tx" />
-      </Section>
+        ))}
+      </Table>
     </>
   );
 }
@@ -716,7 +621,7 @@ function TreatmentTab({ data, grain, setGrain, prev, prevLabel }: { data: Dashbo
 function MedShareBar({ name, unchanged, changed, notPicked, suggested }: { name: string; unchanged: number; changed: number; notPicked: number; suggested: number }) {
   const { shown, bind } = useFloatingTip();
   const parts = [
-    { name: 'Unchanged', color: '#1d5fbf', count: unchanged }, { name: 'Changed', color: '#e9a23b', count: changed }, { name: 'Not used', color: '#c3c8cf', count: notPicked },
+    { name: 'Kept', color: '#1d5fbf', count: unchanged }, { name: 'Changed', color: '#e9a23b', count: changed }, { name: 'Not used', color: '#c3c8cf', count: notPicked },
   ];
   const tip = partsTip(name, parts, { total: suggested });
   return (
@@ -925,7 +830,7 @@ function OrdersTab({ data }: { data: DashboardData }) {
 // ---------- Annotation ----------
 const MISMATCH_KEY: Record<string, string> = { 'Diagnosis only': 'ddx', 'Treatment only': 'ttx', 'Diagnosis and treatment': 'both', 'No mismatch': 'none' };
 
-function AnnotationTab({ data, prev, queueHref, visitHref }: { data: DashboardData; prev: DashboardData | null; queueHref?: (extra: Record<string, string>) => string; visitHref?: (uuid: string) => string }) {
+function AnnotationTab({ data, prev, flagKind = null, setFlagKind, queueHref, visitHref }: { data: DashboardData; prev: DashboardData | null; flagKind?: 'ddx' | 'ttx' | null; setFlagKind?: (k: 'ddx' | 'ttx' | null) => void; queueHref?: (extra: Record<string, string>) => string; visitHref?: (uuid: string) => string }) {
   const s = data.summary;
   const mismatched = s.mismatch.ddx + s.mismatch.ttx + s.mismatch.both;
   // Review status is over the mismatches in the workspace queue (follow-up-only visits are not in it).
@@ -951,7 +856,7 @@ function AnnotationTab({ data, prev, queueHref, visitHref }: { data: DashboardDa
         </Section>
       </div>
       <div className="@container grid items-start gap-5 lg:grid-cols-2">
-        <DoctorFlags data={data} prev={prev} visitHref={visitHref} />
+        <DoctorFlags data={data} prev={prev} visitHref={visitHref} kind={flagKind} setKind={setFlagKind} />
         <ClinicalFlags data={data} prev={prev} />
       </div>
       <Section title="Why the equivalent AI suggestion was not picked" description="Annotators' answers">
@@ -994,14 +899,19 @@ function FlagHead({ n, drill, label, rest }: { n: number; drill: DrillSpec; labe
   );
 }
 
-function DoctorFlags({ data, prev, visitHref }: { data: DashboardData; prev: DashboardData | null; visitHref?: (uuid: string) => string }) {
+function DoctorFlags({ data, prev, visitHref, kind = null, setKind }: { data: DashboardData; prev: DashboardData | null; visitHref?: (uuid: string) => string; kind?: 'ddx' | 'ttx' | null; setKind?: (k: 'ddx' | 'ttx' | null) => void }) {
   const [all, setAll] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  // Opened from a Diagnosis / Treatment flag row: bring the card into view.
+  useEffect(() => { if (kind) ref.current?.scrollIntoView({ block: 'start', behavior: 'smooth' }); }, [kind]);
   const f = data.doctorFlags;
   if (!f) return null;
+  const list = kind ? f.list.filter((r) => r.kind === kind) : f.list;
   const was = prev?.doctorFlags ? prev.doctorFlags.visits : null;
   const kinds = ([['ttx', 'Treatment', f.ttx], ['ddx', 'Diagnosis', f.ddx]] as const).filter((k) => k[2]).sort((x, y) => y[2] - x[2]);
-  const rows = all ? f.list : f.list.slice(0, FLAG_LIST_N);
+  const rows = all ? list : list.slice(0, FLAG_LIST_N);
   return (
+    <div ref={ref} className="scroll-mt-4">
     <Card title={flagTitle('Flagged by doctors')}>
       <FlagHead n={f.visits} drill={{ m: 'doctor_flag', k: 'any' }} label="Flagged by doctors"
         rest={<>visits{was !== null ? ` · was ${fmt(was)}` : ''}{data.summary.visits ? ` · ${pctOf(f.visits, data.summary.visits)} of ${fmt(data.summary.visits)}` : ''}</>} />
@@ -1019,7 +929,10 @@ function DoctorFlags({ data, prev, visitHref }: { data: DashboardData; prev: Das
             ))}
           </div>
           <div className="mt-4 border-t pt-3">
-            <h3 className="text-sm font-semibold text-muted-foreground">Flagged visits</h3>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-sm font-semibold text-muted-foreground">Flagged visits</h3>
+              {setKind && <Seg label="Flag kind" value={kind ?? 'all'} onChange={(k) => setKind(k === 'all' ? null : k)} options={[{ key: 'all', label: 'All' }, { key: 'ddx', label: 'Diagnosis' }, { key: 'ttx', label: 'Treatment' }]} />}
+            </div>
             <ul className="mt-1 divide-y">
               {rows.map((r) => {
                 const body = (
@@ -1041,15 +954,17 @@ function DoctorFlags({ data, prev, visitHref }: { data: DashboardData; prev: Das
                 );
               })}
             </ul>
-            {f.list.length > FLAG_LIST_N && (
+            {!list.length && <p className="py-4 text-sm text-muted-foreground">None in this period</p>}
+            {list.length > FLAG_LIST_N && (
               <button type="button" onClick={() => setAll((x) => !x)} className="mt-1 min-h-11 text-sm font-medium underline-offset-2 hover:underline">
-                {all ? 'Show fewer' : `Show all ${fmt(f.list.length)}`}
+                {all ? 'Show fewer' : `Show all ${fmt(list.length)}`}
               </button>
             )}
           </div>
         </>
       ) : <FlagEmpty />}
     </Card>
+    </div>
   );
 }
 
