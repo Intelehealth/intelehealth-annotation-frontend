@@ -31,9 +31,9 @@ export function Card({ title, meta, action, children, className, id }: { title?:
   );
 }
 
-export function Pill({ tone = 'n', children, title }: { tone?: 'n' | 'warn' | 'neg' | 'pos'; children: ReactNode; title?: string }) {
+export function Pill({ tone = 'n', children, title, className }: { tone?: 'n' | 'warn' | 'neg' | 'pos'; children: ReactNode; title?: string; className?: string }) {
   const c = { n: 'bg-pill-n-bg text-pill-n-ink', warn: 'bg-pill-warn-bg text-pill-warn-ink', neg: 'bg-pill-neg-bg text-pill-neg-ink', pos: 'bg-pill-pos-bg text-pill-pos-ink' }[tone];
-  return <span title={title} className={cn('inline-flex h-5 items-center whitespace-nowrap rounded px-1.5 text-xs font-medium', c)}>{children}</span>;
+  return <span title={title} className={cn('inline-flex h-5 items-center whitespace-nowrap rounded px-1.5 text-xs font-medium', c, className)}>{children}</span>;
 }
 
 /** Signature mark: where the doctor's Dx sat in the AI's list (#1-#5, or the sixth cell = not in the top 5). */

@@ -2,8 +2,8 @@
 
 import Link from 'next/link';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowLeft, CheckCheck, Inbox, NotebookPen, Rows3, Settings } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState, type ReactElement } from 'react';
+import { ArrowLeft, CheckCheck, Inbox, NotebookPen, Rows3, Settings, Stethoscope } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { MismatchQueue } from '@/components/mismatch/queue';
 import { tabFromUrl } from '@/lib/queue-url';
@@ -24,6 +24,7 @@ export default function MismatchWorkspacePage() {
   const [acl, setAcl] = useState<MismatchAccess | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>('todo');
+  const [descOpen, setDescOpen] = useState(false);
   const [counts, setCounts] = useState<QueuePage['counts'] | null>(null);
   const onCounts = useCallback((c: QueuePage['counts']) => setCounts(c), []);
   const [refreshKey, setRefreshKey] = useState(0);
@@ -122,24 +123,32 @@ export default function MismatchWorkspacePage() {
       </div>
 
       <header className="flex items-start gap-3">
-        <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-indigo-50 text-2xl">{ws.icon || '🩺'}</div>
-        <div>
+        {/* No emoji: the workspace icon is an SVG (a stored emoji icon is not shown). */}
+        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-indigo-700"><Stethoscope className="h-6 w-6" aria-hidden /></div>
+        <div className="min-w-0">
           <h1 className="text-xl font-semibold tracking-tight">{ws.name}</h1>
-          <p className="mt-0.5 max-w-3xl text-sm text-muted-foreground">{ws.description}</p>
+          {/* Phone: one line, tap for the full text (spec §8.2). */}
+          {ws.description && (
+            <button type="button" onClick={() => setDescOpen((o) => !o)} aria-expanded={descOpen} title={ws.description}
+              className={cn('mt-0.5 block max-w-3xl text-left text-sm text-muted-foreground sm:pointer-events-none sm:cursor-text', !descOpen && 'max-sm:line-clamp-1')}>
+              {ws.description}
+            </button>
+          )}
         </div>
       </header>
 
       <SyncBar state={sync} onSync={acl?.canSync ? syncNow : undefined} newCount={newCount} clientError={syncFailedAt} />
       {error && <p className="text-sm text-destructive">{error}</p>}
 
-      <nav className="flex flex-wrap gap-1 border-b">
+      <ScrollFade>
+      <nav aria-label="Queue" className="flex gap-1 overflow-x-auto border-b [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {([
           ['todo', 'To annotate', Inbox, counts?.todo],
-          ['done', 'Annotated', CheckCheck, counts?.done],
+          ['done', 'Annotated by me', CheckCheck, counts?.done],
           ['all', 'All visits', Rows3, counts?.all],
         ] as const).map(([key, label, Icon, n]) => (
           <button key={key} onClick={() => pickTab(key)}
-            className={cn('-mb-px inline-flex items-center gap-1.5 border-b-2 px-3 py-2 text-sm font-medium',
+            className={cn('-mb-px inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 px-3 py-2 text-sm font-medium max-sm:min-h-11',
               tab === key ? 'border-indigo-600 text-indigo-700' : 'border-transparent text-muted-foreground hover:text-foreground')}>
             <Icon className="h-4 w-4" /> {label}
             {n !== undefined && (
@@ -148,6 +157,7 @@ export default function MismatchWorkspacePage() {
           </button>
         ))}
       </nav>
+      </ScrollFade>
 
       {finished && (
         <div role="status" className="flex items-center justify-between rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm text-emerald-900">
@@ -156,7 +166,28 @@ export default function MismatchWorkspacePage() {
         </div>
       )}
 
-      <MismatchQueue workspaceId={id} tab={tab} refreshKey={refreshKey} onCounts={onCounts} canAnnotate={!!acl?.canAnnotate} />
+      <MismatchQueue workspaceId={id} tab={tab} refreshKey={refreshKey} onCounts={onCounts} canAnnotate={!!acl?.canAnnotate} onTab={pickTab} />
     </Shell>
+  );
+}
+
+/** Right-edge fade while the tab row has more off-screen (same cue as the dashboard TabBar). */
+function ScrollFade({ children }: { children: ReactElement }) {
+  const box = useRef<HTMLDivElement>(null);
+  const [more, setMore] = useState(false);
+  useEffect(() => {
+    const el = box.current?.firstElementChild as HTMLElement | null;
+    if (!el) return;
+    const check = () => setMore(el.scrollWidth - el.clientWidth - el.scrollLeft > 4);
+    check();
+    el.addEventListener('scroll', check, { passive: true });
+    const ro = new ResizeObserver(check); ro.observe(el);
+    return () => { el.removeEventListener('scroll', check); ro.disconnect(); };
+  }, []);
+  return (
+    <div ref={box} className="relative">
+      {children}
+      <div aria-hidden className={cn('pointer-events-none absolute bottom-px right-0 top-0 w-6 bg-gradient-to-r from-transparent to-background transition-opacity', more ? 'opacity-100' : 'opacity-0')} />
+    </div>
   );
 }

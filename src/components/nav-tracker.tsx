@@ -7,7 +7,7 @@
  */
 import { useEffect, useRef } from 'react';
 import { usePathname, useSearchParams } from 'next/navigation';
-import { isVisitPath, ORIGIN_KEY, PREV_KEY, SCROLL_KEY } from '@/lib/back-nav';
+import { DASH_KEY, isVisitPath, ORIGIN_KEY, PREV_KEY, SCROLL_KEY } from '@/lib/back-nav';
 
 const store = {
   get: (k: string) => { try { return sessionStorage.getItem(k); } catch { return null; } },
@@ -25,6 +25,7 @@ export function NavTracker() {
     if (last.current && last.current !== url) store.set(PREV_KEY, last.current);
     last.current = url;
     if (!isVisitPath(path) && (path.includes('/mismatch') || path === '/ai-dashboard')) store.set(ORIGIN_KEY, url);
+    if (path === '/ai-dashboard') store.set(DASH_KEY, url);
     // Keep this page's scroll (throttled), and restore it once the page has grown tall enough.
     const el = main();
     if (!el) return;

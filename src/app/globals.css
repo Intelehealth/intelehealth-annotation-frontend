@@ -1185,3 +1185,6 @@ iframe {
 .dark .bg-fuchsia-700, .dark .bg-fuchsia-800, .dark .bg-fuchsia-900, .dark .bg-fuchsia-950, .dark .hover\:bg-fuchsia-700:hover, .dark .hover\:bg-fuchsia-800:hover, .dark .hover\:bg-fuchsia-900:hover, .dark .hover\:bg-fuchsia-950:hover { background-color: color-mix(in oklab, var(--tw-fuchsia-500) 70%, #000000); }
 .dark .bg-pink-700, .dark .bg-pink-800, .dark .bg-pink-900, .dark .bg-pink-950, .dark .hover\:bg-pink-700:hover, .dark .hover\:bg-pink-800:hover, .dark .hover\:bg-pink-900:hover, .dark .hover\:bg-pink-950:hover { background-color: color-mix(in oklab, var(--tw-pink-500) 70%, #000000); }
 .dark .bg-rose-700, .dark .bg-rose-800, .dark .bg-rose-900, .dark .bg-rose-950, .dark .hover\:bg-rose-700:hover, .dark .hover\:bg-rose-800:hover, .dark .hover\:bg-rose-900:hover, .dark .hover\:bg-rose-950:hover { background-color: color-mix(in oklab, var(--tw-rose-500) 70%, #000000); }
+
+/* Filters v1: the queue's thin loading bar. */
+@keyframes queue-load { from { transform: translateX(-100%); opacity: 1; } to { transform: translateX(250%); opacity: 1; } }
