@@ -27,7 +27,7 @@ import {
   Database,
   ArrowLeft,
   ChevronDown,
-  ChevronUp,
+  ChevronUp, Eye
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { CSVColumnsDisplay } from "./csv-columns-display";
@@ -1683,7 +1683,7 @@ export function FieldConfig({
                               {/* RIGHT: Live Preview Tree */}
                               <div className="bg-white border border-gray-200 rounded-xl p-4">
                                 <h4 className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-3 flex items-center gap-1.5">
-                                  <span>👁</span> Live Workflow Tree
+                                  <Eye className="h-4 w-4" aria-hidden /> Live Workflow Tree
                                 </h4>
                                 <LivePreviewTree fields={[field]} />
                                 {![

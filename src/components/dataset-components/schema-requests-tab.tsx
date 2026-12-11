@@ -16,7 +16,7 @@ import {
   schemaRequestsAPI,
   SchemaChangeRequestResponse,
 } from "@/lib/api/schema-requests";
-import { ArrowLeft, Check, X, FileText, ChevronRight } from "lucide-react";
+import { ArrowLeft, Check, X, FileText, ChevronRight, Package } from "lucide-react";
 
 interface SchemaRequestsTabProps {
   datasetId: string;
@@ -472,7 +472,7 @@ function RenderGroupTree({ group }: { group: any }) {
   return (
     <div className="font-mono text-xs leading-relaxed space-y-1 mt-2">
       <div className="flex items-center gap-1.5 py-0.5 font-semibold text-purple-700">
-        <span>📦 {group.groupTitle || group.groupName || "Repeat Group"}</span>
+        <span><Package className="inline h-4 w-4 align-[-3px]" aria-hidden /> {group.groupTitle || group.groupName || "Repeat Group"}</span>
         <span className="text-[10px] text-purple-500 bg-purple-50 border border-purple-200 px-1.5 py-0.5 rounded">
           (repeat: {group.repeatCount || 1})
         </span>

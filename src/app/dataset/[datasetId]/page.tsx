@@ -29,7 +29,7 @@ import {
   Image,
   AudioLines,
   Loader2,
-  Upload,
+  Upload, Rocket, TriangleAlert
 } from "lucide-react";
 
 const datasetTypeIcons = {
@@ -108,7 +108,7 @@ export default function DatasetDetailPage() {
         <div className="space-y-6">
           <div className="text-center text-gray-500">
             <div className="w-16 h-16 bg-gray-200 rounded-full flex items-center justify-center mx-auto mb-4">
-              <span className="text-2xl text-gray-400">⚠️</span>
+              <TriangleAlert className="h-6 w-6 text-gray-400" aria-hidden />
             </div>
             <h3 className="text-lg font-medium mb-2">Dataset not found</h3>
             <p className="mb-4">Unable to load dataset details</p>
@@ -227,7 +227,7 @@ export default function DatasetDetailPage() {
               <CardContent className="p-6">
                 <div className="text-center text-gray-500">
                   <div className="w-16 h-16 bg-gray-200 rounded-full flex items-center justify-center mx-auto mb-4">
-                    <span className="text-2xl text-gray-400">🚀</span>
+                    <Rocket className="h-6 w-6 text-gray-400" aria-hidden />
                   </div>
                   <h3 className="text-lg font-medium mb-2">
                     Feature Coming Soon

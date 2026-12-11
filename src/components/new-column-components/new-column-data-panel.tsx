@@ -10,7 +10,7 @@ import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { GripVertical, ChevronDown, ChevronRight, Settings, Plus, Trash2, Edit3, Wrench, Lock } from 'lucide-react';
+import { GripVertical, ChevronDown, ChevronRight, Settings, Plus, Trash2, Edit3, Wrench, Lock, Eye, Pencil } from 'lucide-react';
 import { AnnotationField, AnnotationConfig } from '@/lib/api/csv-imports';
 import { cn } from '@/lib/utils';
 import { DragDropHelper } from '@/lib/drag-drop-helper';
@@ -1922,7 +1922,7 @@ export function NewColumnDataPanel({
           {totalVisible === 0 && (
             <div className="text-center text-gray-500 py-16">
               <div className="w-16 h-16 bg-gray-100 rounded-full flex items-center justify-center mx-auto mb-4 border border-gray-200">
-                <span className="text-2xl text-gray-400">✏️</span>
+                <Pencil className="h-6 w-6 text-gray-400" aria-hidden />
               </div>
               <h3 className="text-base font-semibold mb-1">No Annotation Fields Available</h3>
               <p className="text-xs max-w-xs mx-auto text-gray-400">
@@ -2449,7 +2449,7 @@ export function NewColumnDataPanel({
               {/* RIGHT COLUMN: Live Workflow Preview */}
               <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 min-h-[300px]">
                 <h4 className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-3 flex items-center gap-1.5">
-                  <span>👁</span> Live Workflow Preview
+                  <Eye className="h-4 w-4" aria-hidden /> Live Workflow Preview
                 </h4>
                 <LivePreviewTree fields={[requestConfigForm]} />
                 {!['radio', 'multiselect', 'select', 'rating', 'checkbox'].includes(requestConfigForm.columnType || requestConfigForm.fieldType || '') && (

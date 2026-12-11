@@ -135,7 +135,7 @@ export const COMMON_VIEWS: SavedView[] = [
   { name: 'AI missed, last 30 days', tab: 'all', query: { ddx: 'not_in_top5' }, date: { preset: '30' } },
   { name: 'Flagged by clinical team, all dates', tab: 'all', query: { followUp: '1' }, date: { dates: { range: 'all' } } },
   { name: 'Paediatric, this week', tab: 'todo', query: { population: 'paediatric' }, date: { preset: 'week' } },
-  { name: 'Annotated, not discussed yet', tab: 'done', query: { discussed: '0' }, date: { dates: { range: 'all' } } },
+  { name: 'Annotated by me, not discussed yet', tab: 'done', query: { discussed: '0' }, date: { dates: { range: 'all' } } },
 ];
 
 /** The current view as a saveable view. `presetKey` = the relative date chip that is on, if any. */

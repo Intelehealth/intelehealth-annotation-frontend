@@ -1,4 +1,5 @@
 'use client';
+import { NotebookPen } from 'lucide-react';
 
 import { cn } from '@/lib/utils';
 import type { AnnotationField } from '@/types/feature1';
@@ -87,7 +88,7 @@ function TreeNode({ field, depth, isLast }: { field: AnnotationField; depth: num
         </span>
         {/* Description icon */}
         {field.branching?.options?.some(o => o.requireDescription) && (
-          <span className="text-[10px]" title="Has inline description">📝</span>
+          <span title="Has inline description"><NotebookPen className="h-3 w-3" aria-hidden /></span>
         )}
       </div>
 

@@ -15,7 +15,7 @@ import {
   Loader2,
   CheckCircle,
   Clock,
-  FileText,
+  FileText, Search
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useAuth } from '@/contexts/AuthContext';
@@ -1731,7 +1731,7 @@ export function DatasetAnnotationWorkbench({
       {isInspectMode && (
         <div className="bg-blue-600 text-white px-4 sm:px-6 py-2 flex flex-wrap items-center justify-between gap-2 shadow-md z-10">
           <div className="flex flex-wrap items-center gap-3 min-w-0 w-full sm:w-auto">
-            <span className="text-sm font-bold uppercase tracking-wider whitespace-nowrap">🔍 Inspection Mode</span>
+            <span className="text-sm font-bold uppercase tracking-wider whitespace-nowrap"><Search className="inline h-4 w-4 align-[-3px]" aria-hidden /> Inspection Mode</span>
             <span className="text-blue-100 text-sm whitespace-nowrap">Viewing clone — Read Only</span>
           </div>
           <button

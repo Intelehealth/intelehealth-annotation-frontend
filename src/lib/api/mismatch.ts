@@ -114,6 +114,7 @@ export interface ReportsPage {
   person: { id: string; name: string }; people: { id: string; name: string }[];
   reports: ReviewReport[]; uuidOf: Record<string, string>;
 }
+export type QueueCounts = Record<'mismatch' | 'ddx' | 'ttx' | 'doctor', Record<string, number>>;
 export interface Facets { specialties: string[]; models: string[]; doctors: string[]; rejectReasons: string[]; reviewers: { _id: string; name: string }[] }
 
 export interface AiDiagnosis { diagnosis: string; rank: string | null; likelihood?: string | null; aiAssisted?: string | null; rationale?: unknown; run?: number | null; pickedRank?: string | null; pickedRun?: number | null }
@@ -399,6 +400,8 @@ export const mismatchAPI = {
   syncState: (id: string) => jsonApi.get<SyncState>(`${base}/${id}/sync`).then((r) => r.data),
   queue: (id: string, q: QueueQuery) => jsonApi.get<QueuePage>(`${base}/${id}/queue`, { params: clean(q) }).then((r) => r.data),
   facets: (id: string) => jsonApi.get<Facets>(`${base}/${id}/facets`).then((r) => r.data),
+  /** Filters v1: per-option counts for mismatch / ddx / ttx / doctor (each with every other filter applied). */
+  queueCounts: (id: string, q: QueueQuery) => jsonApi.get<QueueCounts>(`${base}/${id}/queue/counts`, { params: clean(q) }).then((r) => r.data),
   archive: (id: string, opts: { fu?: string; nr?: string } = {}) =>
     jsonApi.get<ArchivePage>(`${base}/${id}/archive`, { params: { fu: opts.fu, nr: opts.nr } }).then((r) => r.data),
   notes: (id: string, person?: string) => jsonApi.get<MismatchNote[]>(`${base}/${id}/notes`, { params: person ? { person } : {} }).then((r) => r.data),

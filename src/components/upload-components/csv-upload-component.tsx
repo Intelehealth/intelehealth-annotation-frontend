@@ -10,7 +10,7 @@ import {
   Loader2,
   CheckCircle,
   AlertCircle,
-  Eye,
+  Eye, CheckCircle2, XCircle
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import {
@@ -744,7 +744,7 @@ export function CSVUploadComponent({
               {headerValidation.isDuplicate ? (
                 <div className="space-y-3">
                   <div className="text-sm text-red-700">
-                    <p className="mb-2">❌ Duplicate file detected. Please upload a different file.</p>
+                    <p className="mb-2"><XCircle className="inline h-4 w-4 align-[-3px]" aria-hidden /> Duplicate file detected. Please upload a different file.</p>
                   </div>
                 </div>
               ) : headerValidation.errors.some(error => error.message.includes('Primary key conflicts detected') || error.message.includes('Duplicate Primary Key') || error.message.includes('Missing Primary Key') || error.message.includes('Invalid/Corrupted file')) ? (
@@ -753,7 +753,7 @@ export function CSVUploadComponent({
                     {headerValidation.errors
                       .filter(error => error.message.includes('Primary key conflicts detected') || error.message.includes('Duplicate Primary Key') || error.message.includes('Missing Primary Key') || error.message.includes('Invalid/Corrupted file'))
                       .map((error, idx) => (
-                        <p key={idx} className="mb-2">❌ {error.message}</p>
+                        <p key={idx} className="mb-2"><XCircle className="inline h-4 w-4 align-[-3px]" aria-hidden /> {error.message}</p>
                       ))
                     }
                   </div>
@@ -763,7 +763,7 @@ export function CSVUploadComponent({
                   {hasExtraColumns ? (
                     <div className="space-y-3">
                       <p className="text-xs text-green-800 font-medium">
-                        ✅ Non-blocking schema differences detected. You can proceed with the upload.
+                        <CheckCircle2 className="inline h-4 w-4 align-[-3px]" aria-hidden /> Non-blocking schema differences detected. You can proceed with the upload.
                       </p>
                       <div className="grid grid-cols-2 gap-4 bg-white p-3 rounded-lg border border-green-100">
                         <div>
@@ -794,7 +794,7 @@ export function CSVUploadComponent({
                   ) : (
                     <div className="text-sm text-green-700">
                       <p className="mb-2">
-                        ✅ CSV headers match existing files in this dataset.
+                        <CheckCircle2 className="inline h-4 w-4 align-[-3px]" aria-hidden /> CSV headers match existing files in this dataset.
                       </p>
                       <p className="text-xs text-green-600">
                         Found {headerValidation.existingImportCount} existing CSV
@@ -807,7 +807,7 @@ export function CSVUploadComponent({
                 <div className="space-y-3">
                   <div className="text-sm text-red-700">
                     <p className="mb-2">
-                      ❌ Header validation failed. The following issues were
+                      <XCircle className="inline h-4 w-4 align-[-3px]" aria-hidden /> Header validation failed. The following issues were
                       found:
                     </p>
                   </div>

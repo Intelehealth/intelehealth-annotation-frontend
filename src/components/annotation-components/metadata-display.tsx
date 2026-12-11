@@ -9,7 +9,7 @@ import {
   GripVertical,
   Eye,
   ArrowLeft,
-  Info,
+  Info, ClipboardList
 } from 'lucide-react';
 import { ImageThumbnails } from './image-thumbnails';
 import { AudioPreview, VideoPreview } from './media-preview';
@@ -310,7 +310,7 @@ export function MetadataDisplay({
         {orderedMetadataFields.length === 0 && (
           <div className="text-center text-gray-500 py-8">
             <div className="w-16 h-16 bg-gray-200 rounded-full flex items-center justify-center mx-auto mb-4">
-              <span className="text-2xl text-gray-400">📋</span>
+              <ClipboardList className="h-6 w-6 text-gray-400" aria-hidden />
             </div>
             <h3 className="text-lg font-medium mb-2">No Data Fields</h3>
             <p className="text-sm">
