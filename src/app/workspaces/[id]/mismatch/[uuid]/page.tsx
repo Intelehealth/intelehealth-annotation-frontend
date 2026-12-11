@@ -59,7 +59,11 @@ export default function MismatchVisitPage() {
   // Which verdict group keys 1-4 act on: a click / focus in a group picks it; otherwise the first group still open.
   const [keyGroup, setKeyGroup] = useState<'dx' | 'ttx' | null>(null);
   // V9 phone tabs: "Patient" (context) and "AI vs doctor" (comparison + annotation).
-  const [paneTab, setPaneTab] = useState<'patient' | 'ai'>('patient');
+  // Phone: the pane last chosen (Patient | AI vs doctor) is kept for the next visit, for this browser tab.
+  const [paneTab, setPaneTabRaw] = useState<'patient' | 'ai'>(() => {
+    try { return typeof window !== 'undefined' && sessionStorage.getItem('mm:pane') === 'ai' ? 'ai' : 'patient'; } catch { return 'patient'; }
+  });
+  const setPaneTab = (k: 'patient' | 'ai') => { setPaneTabRaw(k); try { sessionStorage.setItem('mm:pane', k); } catch { /* storage unavailable */ } };
 
   useEffect(() => {
     let live = true;

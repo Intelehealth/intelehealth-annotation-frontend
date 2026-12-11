@@ -83,7 +83,7 @@ export function MismatchDashboard({ workspaceId, programme = '', canExport = fal
   // Back from a visit: the dashboard comes back as it was (period, patients, switches, trend, tab), per
   // programme and browser tab. A URL-state design (UI-UX) can take precedence later.
   const stateKey = `aidash:${workspaceId}`;
-  const [saved] = useState<Partial<{ period: string; custom: { from?: string; to?: string }; population: string; grain: Grain; followUps: 'exclude' | 'include'; dxMatch: 'clicked' | 'assisted'; tab: TabKey }>>(() => {
+  const [saved] = useState<Partial<{ period: string; custom: { from?: string; to?: string }; population: string; grain: Grain; followUps: 'exclude' | 'include'; dxMatch: 'clicked' | 'assisted'; tab: TabKey; flagKind: 'ddx' | 'ttx' | null }>>(() => {
     try { return JSON.parse(sessionStorage.getItem(stateKey) ?? '{}'); } catch { return {}; }
   });
   const [period, setPeriod] = useState(saved.period ?? DEFAULT_PERIOD);
@@ -95,11 +95,11 @@ export function MismatchDashboard({ workspaceId, programme = '', canExport = fal
   // Default: only AI diagnoses the doctor clicked; 'assisted' adds AI suggestions the doctor wrote as their own.
   const [dxMatch, setDxMatch] = useState<'clicked' | 'assisted'>(saved.dxMatch ?? 'clicked');
   const [tab, setTab] = useState<TabKey>(saved.tab ?? 'overview');
+  const [flagKind, setFlagKind] = useState<'ddx' | 'ttx' | null>(saved.flagKind ?? null);
   useEffect(() => {
-    try { sessionStorage.setItem(stateKey, JSON.stringify({ period, custom, population, grain, followUps, dxMatch, tab })); } catch { /* storage unavailable */ }
-  }, [stateKey, period, custom, population, grain, followUps, dxMatch, tab]);
+    try { sessionStorage.setItem(stateKey, JSON.stringify({ period, custom, population, grain, followUps, dxMatch, tab, flagKind })); } catch { /* storage unavailable */ }
+  }, [stateKey, period, custom, population, grain, followUps, dxMatch, tab, flagKind]);
   // D2 / D2b: the purple flag rows open Annotation › Flagged by doctors filtered to that kind.
-  const [flagKind, setFlagKind] = useState<'ddx' | 'ttx' | null>(null);
   const [data, setData] = useState<DashboardData | null>(null);
   const [loadedKey, setLoadedKey] = useState("");
   const [exporting, setExporting] = useState(false);
