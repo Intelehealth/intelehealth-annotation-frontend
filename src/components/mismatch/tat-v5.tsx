@@ -177,14 +177,14 @@ function OverTime({ data }: { data: DashboardData }) {
                 </span>
               ))}
               <span className="inline-flex items-center gap-1.5"><svg width="22" height="10" aria-hidden><circle cx="11" cy="5" r="3.5" fill="none" stroke="var(--muted-foreground)" strokeWidth="1.5" /></svg>under {LOW_N} visits</span>
+              <span>minutes</span>
             </div>
             <div className="h-[260px] @max-[720px]:h-[220px]" role="img" aria-label="Turnaround over time">
               <ResponsiveContainer width="100%" height="100%">
                 <ComposedChart data={chart} margin={{ top: 12, right: 16, bottom: 4, left: 0 }}>
                   <CartesianGrid vertical={false} stroke="var(--grid)" />
                   <XAxis dataKey="label" tick={{ fontSize: 11, fill: 'var(--faint)' }} tickLine={false} axisLine={{ stroke: 'var(--grid)' }} interval="preserveStartEnd" minTickGap={16} />
-                  <YAxis domain={[0, yMax]} allowDataOverflow tickFormatter={(v) => `${v}`} tick={{ fontSize: 11, fill: 'var(--faint)' }} tickLine={false} axisLine={false} width={40}
-                    label={{ value: 'min', position: 'insideTopLeft', offset: -2, fontSize: 11, fill: 'var(--faint)' }} />
+                  <YAxis domain={[0, yMax]} allowDataOverflow tick={{ fontSize: 11, fill: 'var(--faint)' }} tickLine={false} axisLine={false} width={40} />
                   <Tooltip cursor={{ stroke: 'var(--control)' }} isAnimationActive={false}
                     content={({ active, payload }) => {
                       const o = payload?.[0]?.payload as Record<string, number | string | null> | undefined;
