@@ -239,7 +239,7 @@ function FacetMenu({ f, value, opts, count, open, onOpenChange, onPick }: {
   return (
     <Popover open={open} onOpenChange={onOpenChange}>
       <PopoverTrigger asChild>
-        <button type="button" aria-label={value ? `${f.label}: ${label}` : f.label} className={cn(btn, value ? onCls : 'border-dashed text-foreground')}>
+        <button type="button" aria-label={value ? `${f.label}: ${label}` : f.label} className={cn(btn, value ? onCls : 'border-dashed border-[color-mix(in_srgb,var(--muted-foreground)_60%,var(--surface))] text-foreground')}>
           {value ? <>{f.label}<span aria-hidden className="h-1.5 w-1.5 rounded-full bg-[var(--chart-1)]" /></> : <><Plus className="h-4 w-4" aria-hidden />{f.label}</>}
           <ChevronDown className="h-3.5 w-3.5 opacity-70" aria-hidden />
         </button>
