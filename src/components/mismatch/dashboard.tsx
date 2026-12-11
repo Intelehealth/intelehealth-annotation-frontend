@@ -1,6 +1,7 @@
 'use client';
 
 import { Fragment, ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { ChevronDown, ChevronUp, Download, Flag, Loader2, SlidersHorizontal } from 'lucide-react';
 import Link from 'next/link';
 import { Select, SelectContent, SelectItem, SelectTrigger } from '@/components/ui/select';
@@ -31,6 +32,7 @@ import { rate, TableSearch, useRowFilter } from './shared';
 import { Drill, DrillProvider } from './drill-link';
 import { useWrittenView, WrittenViewProvider } from './dx-view';
 import { drillHref, type DrillSpec } from '@/lib/drill';
+import { DASH_DEFAULTS, dashNonDefault, dashUrl, readDashUrl } from '@/lib/dashboard-url';
 import { barTop, FloatingTip, inSection, useFloatingTip } from './chart-tip';
 import { partsTip, tipLabel } from '@/lib/chart-tooltip';
 
@@ -83,7 +85,11 @@ export function MismatchDashboard({ workspaceId, programme = '', canExport = fal
   // Back from a visit: the dashboard comes back as it was (period, patients, switches, trend, tab), per
   // programme and browser tab. A URL-state design (UI-UX) can take precedence later.
   const stateKey = `aidash:${workspaceId}`;
+  // Filters v1 §6: the view lives in the URL (shareable); an empty URL falls back to this tab's saved state.
+  const router = useRouter();
   const [saved] = useState<Partial<{ period: string; custom: { from?: string; to?: string }; population: string; grain: Grain; followUps: 'exclude' | 'include'; dxMatch: 'clicked' | 'assisted'; tab: TabKey; flagKind: 'ddx' | 'ttx' | null }>>(() => {
+    const url = typeof window === 'undefined' ? null : readDashUrl(window.location.search);
+    if (url) return { ...DASH_DEFAULTS, ...url, custom: { from: url.from, to: url.to } };
     try { return JSON.parse(sessionStorage.getItem(stateKey) ?? '{}'); } catch { return {}; }
   });
   const [period, setPeriod] = useState(saved.period ?? DEFAULT_PERIOD);
@@ -98,7 +104,11 @@ export function MismatchDashboard({ workspaceId, programme = '', canExport = fal
   const [flagKind, setFlagKind] = useState<'ddx' | 'ttx' | null>(saved.flagKind ?? null);
   useEffect(() => {
     try { sessionStorage.setItem(stateKey, JSON.stringify({ period, custom, population, grain, followUps, dxMatch, tab, flagKind })); } catch { /* storage unavailable */ }
-  }, [stateKey, period, custom, population, grain, followUps, dxMatch, tab, flagKind]);
+    const next = dashUrl(window.location.search, { period, from: custom.from, to: custom.to, population, grain, followUps, dxMatch, tab, flagKind });
+    if (next !== window.location.search) router.replace(`${window.location.pathname}${next}`, { scroll: false });
+  }, [stateKey, period, custom, population, grain, followUps, dxMatch, tab, flagKind, router]);
+  const nonDefault = dashNonDefault({ period, population, grain, followUps, dxMatch, tab, flagKind });
+  const resetFilters = () => { setPeriod(DASH_DEFAULTS.period); setCustom({}); setPopulation(''); setFollowUps('exclude'); setDxMatch('clicked'); };
   // D2 / D2b: the purple flag rows open Annotation › Flagged by doctors filtered to that kind.
   const [data, setData] = useState<DashboardData | null>(null);
   const [loadedKey, setLoadedKey] = useState("");
@@ -217,19 +227,22 @@ export function MismatchDashboard({ workspaceId, programme = '', canExport = fal
           <ChipSelect label="More" bare value={QUICK.includes(period) ? '' : period} onChange={setPeriod} options={morePeriods} />
           {customInputs}
           <span aria-hidden className="h-[22px] w-px shrink-0 bg-border" />
-          <ChipSelect label="Patients" value={population || 'all'} onChange={(v) => setPopulation(v === 'all' ? '' : v)} options={popOptions} />
+          <ChipSelect label="Patients" value={population || 'all'} onChange={(v) => setPopulation(v === 'all' ? '' : v)} options={popOptions} on={nonDefault.population} />
           {/* D4: Turnaround counts every visit; while it is open the chip says so and is not a control. */}
           {tab === 'tat'
             ? <span aria-disabled="true" className="inline-flex min-h-[34px] shrink-0 items-center rounded-md border border-border bg-surface px-2.5 text-[13px] text-foreground"><small className="mr-1.5 text-xs text-muted-foreground">Follow-ups</small>Included on this tab</span>
             : <ChipSelect label="Follow-ups" value={followUps} onChange={(v) => setFollowUps(v as 'exclude' | 'include')} options={fuOptions} warn={followUps === 'include'} />}
-          <ChipSelect label="AI Dx" value={dxMatch} onChange={(v) => setDxMatch(v as 'clicked' | 'assisted')} options={dxOptions} />
+          <ChipSelect label="AI Dx" value={dxMatch} onChange={(v) => setDxMatch(v as 'clicked' | 'assisted')} options={dxOptions} on={nonDefault.dxMatch} />
+          {Object.values(nonDefault).some(Boolean) && (
+            <button type="button" onClick={resetFilters} className="ml-auto px-1.5 py-1 text-[13px] text-muted-foreground underline underline-offset-[3px] hover:text-foreground">Reset</button>
+          )}
         </div>
         <p className="mx-0.5 mt-2 text-xs text-muted-foreground tabular-nums">{meta}{loading && data ? ' · updating…' : ''}</p>
       </div>
 
       {/* A3 phone: one summary button opens the filters sheet. */}
       <div className="hidden @max-[720px]:block">
-        <FilterSheet title={periodName} summary={filterSummary} showLabel={data ? `Show ${fmt(data.ai.headline.all.dxScored)} visits` : 'Show visits'}>
+        <FilterSheet title={periodName} summary={filterSummary} showLabel="Done">
           <SheetField label="Period">
             <Seg label="Period" className="flex w-full flex-wrap [&>button]:min-h-[40px] [&>button]:grow" value={QUICK.includes(period) ? period : ''} onChange={setPeriod} options={quick} />
             <select aria-label="More periods" value={QUICK.includes(period) ? '' : period} onChange={(e) => e.target.value && setPeriod(e.target.value)}
@@ -270,15 +283,16 @@ export function MismatchDashboard({ workspaceId, programme = '', canExport = fal
 }
 
 /** A2 compact chip: faint label + value, a Select underneath. */
-function ChipSelect({ label, value, onChange, options, bare, warn }: {
+function ChipSelect({ label, value, onChange, options, bare, warn, on }: {
   label: string; value: string; onChange: (v: string) => void; options: { key: string; label: string }[];
   /** "More": shows the chosen preset, or just the label. */ bare?: boolean; warn?: boolean;
+  /** Filters v1: a non-default value is tinted like the queue's set facets. */ on?: boolean;
 }) {
   const cur = options.find((o) => o.key === value);
   return (
     <Select value={value || undefined} onValueChange={onChange}>
       <SelectTrigger aria-label={label} size="sm"
-        className={cn('min-h-[34px] shrink-0 gap-1.5 border-border bg-surface px-2.5 text-[13px] text-foreground shadow-none', warn && 'border-pill-warn-ink/40 bg-pill-warn-bg', bare && cur && 'border-foreground font-semibold')}>
+        className={cn('min-h-[34px] shrink-0 gap-1.5 border-border bg-surface px-2.5 text-[13px] text-foreground shadow-none', on && 'border-[var(--chart-1)] bg-data-soft', warn && 'border-pill-warn-ink/40 bg-pill-warn-bg', bare && cur && 'border-foreground font-semibold')}>
         {bare ? <span>{cur?.label ?? label}</span> : <span><small className="mr-1.5 text-xs text-muted-foreground">{label}</small>{cur?.label}</span>}
       </SelectTrigger>
       <SelectContent>

@@ -7,7 +7,7 @@ import { ChevronLeft, ChevronRight, Flag, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { QueueFilters, SortMenu } from './queue-filters';
 import { dropForTab, rangeLabel } from '@/lib/queue-filters';
-import { ORIGIN_KEY } from '@/lib/back-nav';
+import { DASH_KEY } from '@/lib/back-nav';
 import { Empty } from '@/components/dashboard/kpi';
 import { friendlyError } from '@/components/mismatch/shared';
 import {
@@ -166,7 +166,7 @@ export function MismatchQueue({ workspaceId, tab, refreshKey, onCounts, canAnnot
   };
   // Back to the dashboard view the drill came from (PR #68 remembers it), else the dashboard.
   const dashboardBack = () => {
-    try { const o = sessionStorage.getItem(ORIGIN_KEY); if (o?.startsWith('/ai-dashboard')) return o; } catch { /* storage unavailable */ }
+    try { const o = sessionStorage.getItem(DASH_KEY); if (o?.startsWith('/ai-dashboard')) return o; } catch { /* storage unavailable */ }
     return '/ai-dashboard';
   };
   const drill = drillOf(q as Record<string, unknown>);

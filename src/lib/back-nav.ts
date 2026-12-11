@@ -6,6 +6,8 @@
 export const ORIGIN_KEY = 'mm:origin';
 export const PREV_KEY = 'mm:prev';
 export const SCROLL_KEY = 'mm:scroll';
+/** The last AI Dashboard URL (the drill banner's "Back to dashboard"). */
+export const DASH_KEY = 'mm:dash';
 
 /** A visit page: /workspaces/<id>/mismatch/<uuid> (not /notes). */
 export const isVisitPath = (path: string) => /^\/workspaces\/[^/]+\/mismatch\/(?!notes(?:\/|$))[^/?#]+\/?$/.test(path);
