@@ -245,9 +245,6 @@ export function MismatchDashboard({ workspaceId, programme = '', canExport = fal
       {error && <p className="text-sm text-destructive">{error}</p>}
       {!data ? <div className="h-96 animate-pulse rounded-xl bg-slate-100" /> : (
         <div className={cn('space-y-5 transition-opacity', loading && 'opacity-60')}>
-          {tab === 'annotation' && !viewer && (
-            <p className="text-xs text-muted-foreground">All visits · follow-ups included</p>
-          )}
           {tab === 'overview' && <OverviewTab data={data} population={population} prev={prevData} prevLabel={prevLabel} annotationOpen={!viewer} onTab={(t) => setTab(t)} />}
           {tab === 'diagnosis' && <DiagnosisTab data={data} grain={grain} setGrain={setGrain} prev={prevData} prevLabel={prevLabel} onFlags={viewer ? undefined : () => { setFlagKind('ddx'); setTab('annotation'); }} />}
           {tab === 'treatment' && <TreatmentTab data={data} grain={grain} setGrain={setGrain} prev={prevData} prevLabel={prevLabel} onFlags={viewer ? undefined : () => { setFlagKind('ttx'); setTab('annotation'); }} />}

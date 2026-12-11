@@ -69,9 +69,11 @@ export function AnnotationGlance({ data, prev, prevLabel }: { data: DashboardDat
           number={f?.visits ? <Drill spec={{ m: 'doctor_flag', k: 'any' }} label="Flagged by doctors" className="no-underline">{fmt(f.visits)}</Drill> : 0}
           pill={<Was was={prev?.doctorFlags ? prev.doctorFlags.visits : null} />}
           visual={(
-            <span className="flex items-center gap-1.5 text-[13px] text-[var(--flag-ink)] tabular-nums">
+            <span className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[13px] text-[var(--flag-ink)] tabular-nums">
               <Flag className="h-4 w-4 shrink-0" aria-hidden />
-              Treatment {f?.ttx ? <Drill spec={{ m: 'doctor_flag', k: 'ttx' }} label="Flagged by doctors · Treatment">{fmt(f.ttx)}</Drill> : 0} · Diagnosis {f?.ddx ? <Drill spec={{ m: 'doctor_flag', k: 'ddx' }} label="Flagged by doctors · Diagnosis">{fmt(f.ddx)}</Drill> : 0}
+              <span className="whitespace-nowrap">Treatment {f?.ttx ? <Drill spec={{ m: 'doctor_flag', k: 'ttx' }} label="Flagged by doctors · Treatment">{fmt(f.ttx)}</Drill> : 0}</span>
+              <span aria-hidden>·</span>
+              <span className="whitespace-nowrap">Diagnosis {f?.ddx ? <Drill spec={{ m: 'doctor_flag', k: 'ddx' }} label="Flagged by doctors · Diagnosis">{fmt(f.ddx)}</Drill> : 0}</span>
             </span>
           )}
           caption={<>{data.summary.visits ? `${f1(pc(f?.visits ?? 0, data.summary.visits))}%` : '—'} of all visits</>} />
