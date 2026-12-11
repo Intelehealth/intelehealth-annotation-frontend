@@ -37,7 +37,7 @@ const minText = (m: number) => minParts(m).join(' ');
 const DATA_MUTED = 'color-mix(in srgb, var(--data) 58%, var(--surface))';
 
 // ---------- 1. At a glance ----------
-function Pill({ tone, dir, children }: { tone: 'good' | 'bad' | 'flat' | 'none'; dir?: 'up' | 'down'; children: ReactNode }) {
+export function Pill({ tone, dir, children }: { tone: 'good' | 'bad' | 'flat' | 'none'; dir?: 'up' | 'down'; children: ReactNode }) {
   return (
     <span className={cn('inline-flex h-6 shrink-0 items-center gap-0.5 whitespace-nowrap rounded-full px-2 text-xs font-semibold tabular-nums',
       tone === 'good' && 'bg-[color-mix(in_srgb,var(--good)_14%,transparent)] text-good',

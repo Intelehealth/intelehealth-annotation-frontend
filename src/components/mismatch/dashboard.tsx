@@ -9,13 +9,14 @@ import { Empty, Section } from '@/components/dashboard/kpi';
 import { pct } from '@/components/dashboard/format';
 import { friendlyError } from '@/components/mismatch/shared';
 import {
-  doctorLabel, EQUIV_REASON_LABEL, mismatchAPI, PLAN_TYPE_LABEL, RULE_LABEL, type ChangeType, type DashboardData, type TatRow,
+  doctorLabel, EQUIV_REASON_LABEL, mismatchAPI, PLAN_TYPE_LABEL, RULE_LABEL, type ChangeType, type DashboardData,
 } from '@/lib/api/mismatch';
 import { cn } from '@/lib/utils';
 import { diagnosisPatternParts, DoctorProgress } from './insights';
 import { Card, DiagnosisTabV2, Seg } from './diagnosis-v2';
 import { TreatmentTabV5 } from './treatment-v5';
 import { DoctorsTabV5 } from './doctors-v5';
+import { TatTabV5 } from './tat-v5';
 import { exportDashboardExcel } from './export-excel';
 import { OverviewTab } from './overview';
 import { PaedTable } from './paed-table';
@@ -169,7 +170,7 @@ export function MismatchDashboard({ workspaceId, programme = '', canExport = fal
     `${fmt(data.ai.followUpVisits ?? data.ai.followUpVisitsExcluded)} follow-ups ${data.ai.headline.includeFollowUps ? 'included' : 'excluded'}`,
     ...(data.ai.noResponseExcluded ? [`${fmt(data.ai.noResponseExcluded)} without a doctor response excluded`] : []),
   ].join(' · ') : rangeText;
-  const filterSummary = [POPULATIONS.find((p) => p.key === population)?.label ?? 'All patients', followUps === 'include' ? 'follow-ups included' : 'follow-ups excluded', dxMatch === 'assisted' ? '+ written by doctor' : 'clicked by doctor'].join(' · ');
+  const filterSummary = [POPULATIONS.find((p) => p.key === population)?.label ?? 'All patients', followUps === 'include' || tab === 'tat' ? 'follow-ups included' : 'follow-ups excluded', dxMatch === 'assisted' ? '+ written by doctor' : 'clicked by doctor'].join(' · ');
   const exportBtn = (cls?: string) => canExport && (
     <button type="button" disabled={!data || loading || exporting} onClick={doExport}
       className={cn('inline-flex min-h-[34px] shrink-0 items-center justify-center gap-1.5 rounded-md border border-border bg-surface px-2.5 text-[13px] font-medium text-foreground hover:bg-raised disabled:opacity-50', cls)}>
@@ -206,7 +207,10 @@ export function MismatchDashboard({ workspaceId, programme = '', canExport = fal
           {customInputs}
           <span aria-hidden className="h-[22px] w-px shrink-0 bg-border" />
           <ChipSelect label="Patients" value={population || 'all'} onChange={(v) => setPopulation(v === 'all' ? '' : v)} options={popOptions} />
-          <ChipSelect label="Follow-ups" value={followUps} onChange={(v) => setFollowUps(v as 'exclude' | 'include')} options={fuOptions} warn={followUps === 'include'} />
+          {/* D4: Turnaround counts every visit; while it is open the chip says so and is not a control. */}
+          {tab === 'tat'
+            ? <span aria-disabled="true" className="inline-flex min-h-[34px] shrink-0 items-center rounded-md border border-border bg-surface px-2.5 text-[13px] text-foreground"><small className="mr-1.5 text-xs text-muted-foreground">Follow-ups</small>Included on this tab</span>
+            : <ChipSelect label="Follow-ups" value={followUps} onChange={(v) => setFollowUps(v as 'exclude' | 'include')} options={fuOptions} warn={followUps === 'include'} />}
           <ChipSelect label="AI Dx" value={dxMatch} onChange={(v) => setDxMatch(v as 'clicked' | 'assisted')} options={dxOptions} />
         </div>
         <p className="mx-0.5 mt-2 text-xs text-muted-foreground tabular-nums">{meta}{loading && data ? ' · updating…' : ''}</p>
@@ -225,7 +229,9 @@ export function MismatchDashboard({ workspaceId, programme = '', canExport = fal
             {customInputs && <div className="mt-2">{customInputs}</div>}
           </SheetField>
           <SheetField label="Patients"><Seg label="Patients" className="flex w-full flex-wrap [&>button]:min-h-[40px] [&>button]:grow" value={population || 'all'} onChange={(v) => setPopulation(v === 'all' ? '' : v)} options={popOptions} /></SheetField>
-          <SheetField label="Follow-ups"><Seg label="Follow-ups" className="flex w-full [&>button]:min-h-[40px] [&>button]:grow" value={followUps} onChange={(v) => setFollowUps(v as 'exclude' | 'include')} options={fuOptions} /></SheetField>
+          <SheetField label="Follow-ups">{tab === 'tat'
+            ? <p aria-disabled="true" className="flex min-h-[40px] items-center rounded-md border border-border px-3 text-sm">Included on this tab</p>
+            : <Seg label="Follow-ups" className="flex w-full [&>button]:min-h-[40px] [&>button]:grow" value={followUps} onChange={(v) => setFollowUps(v as 'exclude' | 'include')} options={fuOptions} />}</SheetField>
           <SheetField label="AI diagnosis"><Seg label="AI diagnosis" className="flex w-full [&>button]:min-h-[40px] [&>button]:grow" value={dxMatch} onChange={(v) => setDxMatch(v as 'clicked' | 'assisted')} options={dxOptions} /></SheetField>
           {canExport && <SheetField label="">{exportBtn('w-full min-h-[40px]')}</SheetField>}
         </FilterSheet>
@@ -237,14 +243,14 @@ export function MismatchDashboard({ workspaceId, programme = '', canExport = fal
       {error && <p className="text-sm text-destructive">{error}</p>}
       {!data ? <div className="h-96 animate-pulse rounded-xl bg-slate-100" /> : (
         <div className={cn('space-y-5 transition-opacity', loading && 'opacity-60')}>
-          {(tab === 'annotation' || tab === 'tat') && !viewer && (
+          {tab === 'annotation' && !viewer && (
             <p className="text-xs text-muted-foreground">All visits · follow-ups included</p>
           )}
           {tab === 'overview' && <OverviewTab data={data} population={population} prev={prevData} prevLabel={prevLabel} annotationOpen={!viewer} onTab={(t) => setTab(t)} />}
           {tab === 'diagnosis' && <DiagnosisTab data={data} grain={grain} setGrain={setGrain} prev={prevData} prevLabel={prevLabel} onFlags={viewer ? undefined : () => { setFlagKind('ddx'); setTab('annotation'); }} />}
           {tab === 'treatment' && <TreatmentTab data={data} grain={grain} setGrain={setGrain} prev={prevData} prevLabel={prevLabel} onFlags={viewer ? undefined : () => { setFlagKind('ttx'); setTab('annotation'); }} />}
           {tab === 'doctors' && <DoctorsTab data={data} onFlags={viewer ? undefined : () => { setFlagKind(null); setTab('annotation'); }} />}
-          {tab === 'tat' && <TatTab data={data} />}
+          {tab === 'tat' && <TatTabV5 data={data} prev={prevData} prevLabel={prevLabel} />}
           {tab === 'orders' && <OrdersTab data={data} />}
           {tab === 'annotation' && !viewer && <AnnotationTab data={data} prev={prevData} flagKind={flagKind} setFlagKind={setFlagKind} queueHref={queueHref} visitHref={data.member ? (uuid) => `/workspaces/${workspaceId}/mismatch/${uuid}` : undefined} />}
         </div>
@@ -609,98 +615,6 @@ function MedShareBar({ name, unchanged, changed, notPicked, suggested }: { name:
 // ---------- Doctors (v5, UI-UX SPEC-dashboard.md D3) ----------
 function DoctorsTab({ data, onFlags }: { data: DashboardData; onFlags?: () => void }) {
   return <DoctorsTabV5 data={data} onFlags={onFlags} />;
-}
-
-// ---------- Turnaround time ----------
-// Minutes from the API timestamps; medians, because a few visits stay open for days.
-const fmtMin = (m: number | null) => (m == null ? '—' : m < 10 ? `${m.toFixed(1)} min` : m < 120 ? `${Math.round(m)} min` : m < 2880 ? `${(m / 60).toFixed(1)} h` : `${(m / 1440).toFixed(1)} days`);
-
-function TatHead({ first }: { first: string }) {
-  return (
-    <tr>
-      <th className={th}>{first}</th><th className={thR}>Visits</th><th className={thR}>Prescription shared</th>
-      <th className={thR}>Wait (median)</th><th className={thR}>Wait (p90)</th>
-      <th className={thR}>In the note (median)</th><th className={thR}>In the note (p90)</th>
-      <th className={thR}>Total (median)</th><th className={thR}>Total (p90)</th>
-      <th className={thR}>Shared within 1 h</th><th className={thR}>Over 24 h</th>
-    </tr>
-  );
-}
-function TatCells({ r }: { r: TatRow }) {
-  return (
-    <>
-      <td className={tdR}>{fmt(r.visits)}</td><td className={tdR}>{fmt(r.shared)}</td>
-      <td className={tdR}>{fmtMin(r.waitMedian)}</td><td className={tdR}>{fmtMin(r.waitP90)}</td>
-      <td className={tdR}>{fmtMin(r.consultMedian)}</td><td className={tdR}>{fmtMin(r.consultP90)}</td>
-      <td className={tdR}>{fmtMin(r.totalMedian)}</td><td className={tdR}>{fmtMin(r.totalP90)}</td>
-      <td className={tdR}>{pctOf(r.sharedWithin1h, r.shared)}</td><td className={tdR}>{fmt(r.over24h)}</td>
-    </>
-  );
-}
-
-const KIND_LABEL: Record<string, string> = { new: 'New visit', follow_up: 'Follow-up visit' };
-
-function TatTab({ data }: { data: DashboardData }) {
-  const t = data.tat;
-  const days = useMemo(() => [...(t?.byDay ?? [])].reverse(), [t]);
-  const months = useMemo(() => [...(t?.byMonth ?? [])].reverse(), [t]);
-  if (!t) return <Empty>Turnaround times need the latest backend.</Empty>;
-  const a = t.all;
-  return (
-    <>
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <Stat label="Wait for the doctor (median)" value={fmtMin(a.waitMedian)} note={`visit started → doctor opened the note · p90 ${fmtMin(a.waitP90)}`} />
-        <Stat label="Time in the note (median)" value={fmtMin(a.consultMedian)} note={`doctor opened the note → prescription shared · p90 ${fmtMin(a.consultP90)}`} accent />
-        <Stat label="Total turnaround (median)" value={fmtMin(a.totalMedian)} note={`visit started → prescription shared · p90 ${fmtMin(a.totalP90)}`} />
-        <Stat label="Prescription shared within 1 hour" n={a.sharedWithin1h} of={a.shared} ofLabel="shared" />
-      </div>
-      <Section title="Paediatric vs adult" description="All visits · follow-ups included">
-        <Table head={<TatHead first="Patients" />}>
-          {[a, t.paediatric, t.adult].map((r) => (
-            <tr key={r.name}><td className={cn(td, 'font-medium capitalize')}>{r.name === 'all' ? 'All' : r.name}</td><TatCells r={r} /></tr>
-          ))}
-        </Table>
-      </Section>
-      {t.byKind && (
-        <Section title="New vs follow-up visits" description="All visits">
-          <Table head={<TatHead first="Visit type" />}>
-            {t.byKind.map((r) => <tr key={r.name}><td className={cn(td, 'font-medium')}>{KIND_LABEL[r.name] ?? r.name}</td><TatCells r={r} /></tr>)}
-          </Table>
-        </Section>
-      )}
-      {t.byDoctorKind && (
-        <Section title="By doctor: new vs follow-up" description="Pseudo id · all visits">
-          <Table empty={!t.byDoctorKind.length} head={<TatHead first="Doctor · visit type" />}>
-            {t.byDoctorKind.map((r) => (
-              <tr key={r.name}><td className={cn(td, 'whitespace-nowrap font-medium')}>{doctorLabel(r.doctor)} <span className="font-normal text-slate-500">· {KIND_LABEL[r.kind]}</span></td><TatCells r={r} /></tr>
-            ))}
-          </Table>
-        </Section>
-      )}
-      <Section title="By doctor" description="Pseudo id · all visits · follow-ups included">
-        <Table empty={!t.byDoctor.length} head={<TatHead first="Doctor" />}>
-          {t.byDoctor.map((r) => <tr key={r.name}><td className={cn(td, 'whitespace-nowrap font-medium')}>{doctorLabel(r.name)}</td><TatCells r={r} /></tr>)}
-        </Table>
-      </Section>
-      <div className="grid gap-6 xl:grid-cols-2">
-        <Section title="By month" description="All visits · follow-ups included">
-          <Table empty={!months.length} head={<TatHead first="Month" />}>
-            {months.map((r) => <tr key={r.name}><td className={cn(td, 'whitespace-nowrap font-medium')}>{r.name}</td><TatCells r={r} /></tr>)}
-          </Table>
-        </Section>
-        <Section title="By doctor and month" description="All visits · follow-ups included">
-          <Table empty={!t.byDoctorMonth.length} head={<TatHead first="Month · doctor" />}>
-            {t.byDoctorMonth.map((r) => <tr key={r.name}><td className={cn(td, 'whitespace-nowrap font-medium')}>{r.month} · {doctorLabel(r.doctor)}</td><TatCells r={r} /></tr>)}
-          </Table>
-        </Section>
-      </div>
-      <Section title="By day" description="All visits · follow-ups included">
-        <Table empty={!days.length} head={<TatHead first="Date" />}>
-          {days.map((r) => <tr key={r.name}><td className={cn(td, 'whitespace-nowrap font-medium')}>{r.name}</td><TatCells r={r} /></tr>)}
-        </Table>
-      </Section>
-    </>
-  );
 }
 
 // ---------- Tests, advice & referrals ----------
