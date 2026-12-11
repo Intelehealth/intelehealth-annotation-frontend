@@ -17,12 +17,13 @@ import { Card, DiagnosisTabV2, Seg } from './diagnosis-v2';
 import { TreatmentTabV5 } from './treatment-v5';
 import { DoctorsTabV5 } from './doctors-v5';
 import { TatTabV5 } from './tat-v5';
+import { OrdersTabV5 } from './orders-v5';
 import { exportDashboardExcel } from './export-excel';
 import { OverviewTab } from './overview';
 import { PaedTable } from './paed-table';
 import { CasePatternsSection } from './case-patterns';
 import { earlierRanges, presetRange } from '@/lib/period-range';
-import { adviceEnglish, displayName } from '@/lib/format-display';
+import { displayName } from '@/lib/format-display';
 import { CHANGE_LABEL, LABEL } from '@/lib/dashboard-labels';
 import { bucketRows, type Grain } from '@/lib/trend-grain';
 import { rate, TableSearch, useRowFilter } from './shared';
@@ -251,7 +252,7 @@ export function MismatchDashboard({ workspaceId, programme = '', canExport = fal
           {tab === 'treatment' && <TreatmentTab data={data} grain={grain} setGrain={setGrain} prev={prevData} prevLabel={prevLabel} onFlags={viewer ? undefined : () => { setFlagKind('ttx'); setTab('annotation'); }} />}
           {tab === 'doctors' && <DoctorsTab data={data} onFlags={viewer ? undefined : () => { setFlagKind(null); setTab('annotation'); }} />}
           {tab === 'tat' && <TatTabV5 data={data} prev={prevData} prevLabel={prevLabel} />}
-          {tab === 'orders' && <OrdersTab data={data} />}
+          {tab === 'orders' && <OrdersTabV5 data={data} grain={grain} setGrain={setGrain} prev={prevData} prevLabel={prevLabel} />}
           {tab === 'annotation' && !viewer && <AnnotationTab data={data} prev={prevData} flagKind={flagKind} setFlagKind={setFlagKind} queueHref={queueHref} visitHref={data.member ? (uuid) => `/workspaces/${workspaceId}/mismatch/${uuid}` : undefined} />}
         </div>
       )}
@@ -615,34 +616,6 @@ function MedShareBar({ name, unchanged, changed, notPicked, suggested }: { name:
 // ---------- Doctors (v5, UI-UX SPEC-dashboard.md D3) ----------
 function DoctorsTab({ data, onFlags }: { data: DashboardData; onFlags?: () => void }) {
   return <DoctorsTabV5 data={data} onFlags={onFlags} />;
-}
-
-// ---------- Tests, advice & referrals ----------
-function OrdersTab({ data }: { data: DashboardData }) {
-  const h = data.ai.headline.all;
-  return (
-    <>
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        <Stat label="Investigations ordered" n={h.investigations} of={h.visits} ofLabel={aiBase(data)} />
-        <Stat label="Advice given" n={h.advice} of={h.visits} ofLabel={aiBase(data)} />
-        <Stat label="Referred" n={h.referral} of={h.visits} ofLabel={aiBase(data)} />
-        <Stat label="Follow-up scheduled" n={h.followUp} of={h.visits} ofLabel={aiBase(data)} />
-      </div>
-      <div className="grid gap-5 lg:grid-cols-2">
-        <Section title="Most ordered investigations" description={`Times ordered, ${aiBase(data)}`}><RankedList items={data.ai.orders.investigations} render={(n) => <span className="capitalize">{displayName(n)}</span>} /></Section>
-        <Section title="Referred to" description={`Destination · facility · ${aiBase(data)}`}>
-          <RankedList items={data.ai.orders.referrals} render={(name) => {
-            const [who, where] = name.split(' · ');
-            return <>{displayName(who)}{where && <span className="ml-2 rounded bg-slate-100 px-1.5 py-0.5 text-xs text-slate-600">{displayName(where)}</span>}</>;
-          }} />
-        </Section>
-      </div>
-      <Section title="Most common advice" description={`As written · ${aiBase(data)}`}>
-        {/* L1: English part only (the backend already counts advice by it). */}
-        <RankedList items={data.ai.orders.advice} wrap render={(name) => adviceEnglish(name)} />
-      </Section>
-    </>
-  );
 }
 
 // ---------- Annotation ----------
