@@ -11,7 +11,7 @@ import { doctorLabel, type DashboardData, type DxAgg } from '@/lib/api/mismatch'
 import type { DrillSpec } from '@/lib/drill';
 import { cn } from '@/lib/utils';
 import { Drill } from './drill-link';
-import { Card, LOW_N, ScrollTable, Seg, tblCls } from './diagnosis-v2';
+import { Card, LOW_N, PhoneList, ScrollTable, Seg, tblCls } from './diagnosis-v2';
 import { FlagRow } from './flag-row';
 import { useWidth } from './trend-svg';
 
@@ -299,28 +299,8 @@ function ByDoctor({ data, docs }: { data: DashboardData; docs: Doc[] }) {
   return (
     <Card labelId="doc-table" title="By doctor" right={right}>
       <div className="mb-3"><BandLegend under={anyUnder} /></div>
-      {!docs.length ? <p className="py-6 text-center text-sm text-muted-foreground">No visits in this period</p> : <PhoneOrTable table={table} list={list} />}
+      {!docs.length ? <p className="py-6 text-center text-sm text-muted-foreground">No visits in this period</p> : <PhoneList table={table} list={list} />}
     </Card>
-  );
-}
-
-/** A5 phone: the details list by default; "All columns" shows the table. */
-function PhoneOrTable({ table, list }: { table: ReactNode; list: ReactNode }) {
-  const [all, setAll] = useState(false);
-  return (
-    <>
-      <div className="@max-[720px]:hidden">{table}</div>
-      <div className="hidden @max-[720px]:block">
-        <label className="mb-2 flex min-h-[32px] items-center justify-end gap-2 text-xs font-medium text-muted-foreground">
-          All columns
-          <button type="button" role="switch" aria-checked={all} onClick={() => setAll(!all)}
-            className={cn('relative h-5 w-9 shrink-0 rounded-full transition-colors motion-reduce:transition-none', all ? 'bg-foreground' : 'bg-control')}>
-            <span className={cn('absolute top-0.5 h-4 w-4 rounded-full bg-surface transition-transform motion-reduce:transition-none', all ? 'translate-x-[18px]' : 'translate-x-0.5')} />
-          </button>
-        </label>
-        {all ? table : list}
-      </div>
-    </>
   );
 }
 
