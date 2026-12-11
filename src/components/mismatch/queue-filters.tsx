@@ -234,6 +234,8 @@ function FacetMenu({ f, value, opts, count, open, onOpenChange, onPick }: {
   open: boolean; onOpenChange: (o: boolean) => void; onPick: (v: string | undefined) => void;
 }) {
   const label = opts.find((o) => o.value === value)?.label ?? value;
+  const cmd = useRef<HTMLDivElement>(null);
+  const searchable = !!f.search || opts.length > 6;
   return (
     <Popover open={open} onOpenChange={onOpenChange}>
       <PopoverTrigger asChild>
@@ -242,9 +244,11 @@ function FacetMenu({ f, value, opts, count, open, onOpenChange, onPick }: {
           <ChevronDown className="h-3.5 w-3.5 opacity-70" aria-hidden />
         </button>
       </PopoverTrigger>
-      <PopoverContent align="start" className="w-[300px] p-0 motion-reduce:animate-none">
-        <Command>
-          {(f.search || opts.length > 6) && <CommandInput placeholder={`Search ${f.label.toLowerCase()}`} />}
+      {/* Keyboard: focus goes into the list (or its search box) so arrows / Enter work; Esc closes and Radix returns focus. */}
+      <PopoverContent align="start" className="w-[300px] p-0 motion-reduce:animate-none"
+        onOpenAutoFocus={(e) => { if (!searchable) { e.preventDefault(); cmd.current?.focus(); } }}>
+        <Command ref={cmd} tabIndex={-1} className="outline-none">
+          {searchable && <CommandInput placeholder={`Search ${f.label.toLowerCase()}`} />}
           <CommandList className="max-h-[300px]">
             <CommandEmpty>No match</CommandEmpty>
             <CommandGroup heading={f.label}>

@@ -6,7 +6,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, Flag, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { QueueFilters, SortMenu } from './queue-filters';
-import { dropForTab, rangeLabel } from '@/lib/queue-filters';
+import { activeFilters, clearedQuery, dropForTab, FILTER, rangeLabel } from '@/lib/queue-filters';
 import { DASH_KEY } from '@/lib/back-nav';
 import { Empty } from '@/components/dashboard/kpi';
 import { friendlyError } from '@/components/mismatch/shared';
@@ -121,18 +121,24 @@ export function MismatchQueue({ workspaceId, tab, refreshKey, onCounts, canAnnot
   const [archive, setArchive] = useState<ArchivePage | null>(null);
   useEffect(() => { mismatchAPI.archive(workspaceId, { fu: q.fu, nr: q.nr }).then(setArchive).catch(() => undefined); }, [workspaceId, refreshKey, q.fu, q.nr]);
 
+  // While a new list loads, the current rows stay (dimmed) under a thin progress bar (spec §3.1).
+  const loadKey = JSON.stringify({ q, tab, refreshKey, reload });
+  const [loadedKey, setLoadedKey] = useState('');
+  const busy = !!data && loadedKey !== loadKey;
   useEffect(() => {
     if (!ready) return;
     let live = true;
     mismatchAPI.queue(workspaceId, { ...q, tab })
       .then((d) => {
         if (!live) return;
-        setData(d); setError(null); onCounts(d.counts);
+        setData(d); setError(null); onCounts(d.counts); setLoadedKey(loadKey);
         // Keep only ticks that are still on this page.
         setSelected((s) => new Set(d.items.filter((i) => s.has(i.uuid)).map((i) => i.uuid)));
       })
-      .catch((e) => live && setError(friendlyError(e, 'Could not load the queue')));
+      .catch((e) => { if (live) { setError(friendlyError(e, 'Could not load the queue')); setLoadedKey(loadKey); } });
     return () => { live = false; };
+    // loadKey is derived from these inputs
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [workspaceId, q, tab, refreshKey, onCounts, ready, reload]);
 
   const toggle = (uuid: string) => { setBulkMsg(null); setSelected((s) => { const n = new Set(s); if (n.has(uuid)) n.delete(uuid); else n.add(uuid); return n; }); };
@@ -206,13 +212,38 @@ export function MismatchQueue({ workspaceId, tab, refreshKey, onCounts, canAnnot
           <span className="tabular-nums">{data ? `${data.total.toLocaleString()} visit${data.total === 1 ? '' : 's'}` : 'Loading…'}{data?.window && !drill && <span className="ml-1.5">· {windowLabel(data.window, !!q.q)}</span>}</span>
           {!drill && <SortMenu value={q.sort} onChange={(v) => set({ sort: v })} />}
         </div>
-        {error && <p className="px-4 py-3 text-sm text-destructive">{error}</p>}
+        {/* Error: the last rows stay; the message and Retry sit over them (spec §7.6). */}
+        {error && (
+          <div role="alert" className="flex items-center gap-3 border-b border-rule bg-[color-mix(in_srgb,var(--bad)_8%,var(--surface))] px-4 py-2.5 text-sm text-bad">
+            Could not load the queue
+            <button type="button" onClick={() => { setError(null); setReload((n) => n + 1); }} className="rounded-md border border-current px-2.5 py-1 text-[13px] font-semibold">Retry</button>
+          </div>
+        )}
+        <div className="relative" aria-busy={busy}>
+        {busy && <div aria-hidden className="absolute left-0 right-0 top-0 z-10 h-0.5 overflow-hidden"><div className="h-full w-2/5 animate-[queue-load_1s_ease-in-out_infinite] bg-[var(--chart-1)] opacity-0 [animation-delay:150ms] [animation-fill-mode:both] motion-reduce:w-full motion-reduce:animate-none motion-reduce:opacity-100" /></div>}
         {!data ? (
           <div className="m-4 h-40 animate-pulse rounded-md bg-muted" />
         ) : data.items.length === 0 ? (
-          <Empty>{tab === 'todo' ? 'Nothing left to annotate' : 'No visits match'}</Empty>
+          tab === 'todo' && !activeFilters(q, tab).length && !q.q ? <Empty>Nothing left to annotate</Empty> : (
+            // Empty result: a way out per filter (the last two) and Clear all (spec §7.5).
+            <div className="flex flex-col items-center gap-3 px-4 py-10 text-center text-sm text-muted-foreground">
+              No visits match these filters
+              <div className="flex flex-wrap justify-center gap-2">
+                {activeFilters(q, tab).slice(-2).map((k) => {
+                  const f = FILTER[k];
+                  const v = f.opts?.find((o) => o.value === q[k])?.label;
+                  return (
+                    <button key={k} type="button" onClick={() => set({ [k]: undefined })} className="inline-flex min-h-9 items-center rounded-lg border border-control bg-surface px-3 text-[13px] text-foreground hover:bg-raised max-[719px]:min-h-11">
+                      Remove {f.label}{v ? `: ${v}` : ''}
+                    </button>
+                  );
+                })}
+                <button type="button" onClick={() => setQ({ ...clearedQuery(q) })} className="inline-flex min-h-9 items-center rounded-lg px-3 text-[13px] text-muted-foreground underline underline-offset-[3px] max-[719px]:min-h-11">Clear all</button>
+              </div>
+            </div>
+          )
         ) : (
-          <div className="overflow-x-auto">
+          <div className={cn('overflow-x-auto transition-opacity duration-150 motion-reduce:transition-none', busy && 'opacity-55')}>
             <table className="block w-full text-sm sm:table">
               <thead className="hidden bg-muted/40 text-left text-xs text-muted-foreground sm:table-header-group">
                 <tr>
@@ -233,6 +264,7 @@ export function MismatchQueue({ workspaceId, tab, refreshKey, onCounts, canAnnot
             </table>
           </div>
         )}
+        </div>
         <div className="flex items-center justify-end gap-2 border-t px-4 py-2 text-xs text-muted-foreground">
           Page {q.page} of {pages}
           <Button variant="ghost" size="sm" disabled={(q.page ?? 1) <= 1} onClick={() => setQ((p) => ({ ...p, page: (p.page ?? 1) - 1 }))}><ChevronLeft className="h-4 w-4" /></Button>
