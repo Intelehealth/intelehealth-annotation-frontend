@@ -14,7 +14,7 @@ import {
   DDX_VERDICTS, DISCUSSED_MAX, doctorLabel, mismatchAPI, TTX_VERDICTS, viewString,
   type ArchivePage, type Facets, type QueueItem, type QueuePage, type QueueQuery, type QueueTab,
 } from '@/lib/api/mismatch';
-import { monthLabel, queueFromUrl, queueUrl, windowLabel } from '@/lib/queue-url';
+import { isIdSearch, monthLabel, queueFromUrl, queueUrl, windowLabel } from '@/lib/queue-url';
 import { drillOf } from '@/lib/drill';
 import { choiceOf, dateMemoryKey, datesOf, defaultDates } from '@/lib/date-memory';
 import { useAuth } from '@/contexts/AuthContext';
@@ -209,7 +209,7 @@ export function MismatchQueue({ workspaceId, tab, refreshKey, onCounts, canAnnot
 
       <div className="rounded-lg border bg-card">
         <div className="flex items-center justify-between border-b px-4 py-2.5 text-xs text-muted-foreground">
-          <span className="tabular-nums">{data ? `${data.total.toLocaleString()} visit${data.total === 1 ? '' : 's'}` : 'Loading…'}{data?.window && !drill && <span className="ml-1.5">· {windowLabel(data.window, !!q.q)}</span>}</span>
+          <span className="tabular-nums">{data ? `${data.total.toLocaleString()} visit${data.total === 1 ? '' : 's'}` : 'Loading…'}{data?.window && !drill && <span className="ml-1.5">· {windowLabel(data.window, isIdSearch(q.q))}</span>}</span>
           {!drill && <SortMenu value={q.sort} onChange={(v) => set({ sort: v })} />}
         </div>
         {/* Error: the last rows stay; the message and Retry sit over them (spec §7.6). */}

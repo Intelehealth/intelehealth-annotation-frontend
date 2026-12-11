@@ -64,6 +64,12 @@ export const monthLabel = (ym: string) => `${MONTHS[Number(ym.slice(5, 7)) - 1] 
 const day = (ymd: string) => `${Number(ymd.slice(8, 10))} ${MONTHS[Number(ymd.slice(5, 7)) - 1]} ${ymd.slice(0, 4)}`;
 
 /** What dates the list covers, as the server applied them. */
+/** Same rule as the backend's visitIdQuery (search-id.ts): the whole text is one visit ID / number / UUID. Such a search looks at every date. */
+export function isIdSearch(text?: string): boolean {
+  const s = (text ?? '').replace(/\s+/g, '').toLowerCase();
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(s) || /^(?:\d+v)?\d{1,12}$/.test(s);
+}
+
 export function windowLabel(w: QueueWindow, idSearch = false): string {
   if (idSearch) return 'every date (ID search)';
   if (w.recent && w.from) return `last ${w.days} days, since ${day(w.from)}`;

@@ -19,7 +19,7 @@ import {
   activeFilters, applies, clearedQuery, COMMON_VIEWS, dateLabel, FILTER, FILTERS, fromView, GROUPS, rangeLabel,
   readViews, toView, validRange, viewsKey, type FilterDef, type FilterKey, type Opt, type SavedView,
 } from '@/lib/queue-filters';
-import { monthLabel } from '@/lib/queue-url';
+import { isIdSearch, monthLabel } from '@/lib/queue-url';
 import { displayName } from '@/lib/format-display';
 import { cn } from '@/lib/utils';
 
@@ -115,7 +115,7 @@ export function QueueFilters({
   const nPhone = active.length + (q.population ? 1 : 0);
   const nMore = active.filter((k) => !FILTER[k].primary && k !== 'followUp').length;
   const months = useMemo(() => (archive?.months ?? []).map((m) => ({ ...m, label: monthLabel(m.month) })), [archive]);
-  const idSearch = !!q.q && /^\s*[\w-]+\s*$/.test(q.q) && /\d/.test(q.q);
+  const idSearch = isIdSearch(q.q);
   const clearAll = () => replace(clearedQuery(q));
 
   const chips: { key: FilterKey | 'population'; text: ReactNode; aria: string; tone: 'data' | 'red' | 'wide'; n?: number }[] = [];

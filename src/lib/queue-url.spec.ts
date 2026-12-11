@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { monthLabel, queueFromUrl, queueUrl, tabFromUrl, windowLabel } from './queue-url';
+import { isIdSearch, monthLabel, queueFromUrl, queueUrl, tabFromUrl, windowLabel } from './queue-url';
 
 describe('queue view in the URL (#20 / #21)', () => {
   it('reads the view from the URL; nothing there -> null (saved filters apply)', () => {
@@ -31,5 +31,12 @@ describe('queue view in the URL (#20 / #21)', () => {
     expect(windowLabel({ ...base, from: '2026-09-01', to: '2026-09-30', recent: false })).toBe('1 Sep 2026 – 30 Sep 2026');
     expect(windowLabel({ ...base, from: null, recent: false })).toBe('all dates');
     expect(windowLabel({ ...base, from: '2026-10-11', recent: true }, true)).toBe('every date (ID search)');
+  });
+});
+
+describe('isIdSearch (same rule as the backend visitIdQuery)', () => {
+  it('a visit ID, 7177V36911 or a UUID is an ID search; words are not', () => {
+    for (const s of ['38548', ' 385 48 ', '7177V36911', '3f2504e0-4f89-11d3-9a0c-0305e82c3301']) expect(isIdSearch(s)).toBe(true);
+    for (const s of [undefined, '', 'zzzznotathing', 'fever', 'abc1', 'B12 deficiency']) expect(isIdSearch(s)).toBe(false);
   });
 });
