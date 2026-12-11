@@ -121,7 +121,7 @@ export function PhoneList({ table, list }: { table: ReactNode; list: ReactNode }
           All columns
           <button type="button" role="switch" aria-checked={all} onClick={() => setAll(!all)}
             className={cn('relative h-5 w-9 shrink-0 rounded-full transition-colors motion-reduce:transition-none', all ? 'bg-foreground' : 'bg-control')}>
-            <span className={cn('absolute top-0.5 h-4 w-4 rounded-full bg-surface shadow-sm transition-transform motion-reduce:transition-none', all ? 'translate-x-[18px]' : 'translate-x-0.5 dark:bg-muted-foreground')} />
+            <span className={cn('absolute left-0 top-0.5 h-4 w-4 rounded-full bg-surface shadow-sm transition-transform motion-reduce:transition-none', all ? 'translate-x-[18px]' : 'translate-x-0.5 dark:bg-muted-foreground')} />
           </button>
         </label>
         {all ? table : list}
