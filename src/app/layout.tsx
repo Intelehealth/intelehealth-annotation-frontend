@@ -3,6 +3,8 @@ import './globals.css';
 import { AuthProvider } from '@/contexts/AuthContext';
 import { ToastProvider } from '@/components/ui/toast';
 import { ThemeProvider } from 'next-themes';
+import { Suspense } from 'react';
+import { NavTracker } from '@/components/nav-tracker';
 
 export const metadata: Metadata = {
   title: 'Data Annotation Platform',
@@ -34,6 +36,7 @@ export default function RootLayout({
         <ThemeProvider attribute="class" defaultTheme="system" enableSystem enableColorScheme={false} disableTransitionOnChange>
           <AuthProvider>
             <ToastProvider>{children}</ToastProvider>
+            <Suspense fallback={null}><NavTracker /></Suspense>
           </AuthProvider>
         </ThemeProvider>
       </body>
