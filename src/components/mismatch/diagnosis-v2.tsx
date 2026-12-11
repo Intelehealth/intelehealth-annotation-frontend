@@ -17,6 +17,7 @@ import { cn } from '@/lib/utils';
 import { Drill, useDrill } from './drill-link';
 import { useWrittenView } from './dx-view';
 import { useRowFilter } from './shared';
+import { FlagRow } from './flag-row';
 
 const fmt = (n: number) => n.toLocaleString();
 const pc = (n: number, d: number) => (d ? (100 * n) / d : 0);
@@ -252,7 +253,7 @@ const RUN: Series[] = [
   { key: 'order', label: 'Order changed only', color: COLORS.c3, dash: true, num: (r) => r.orderOnly ?? 0 },
 ];
 
-function Hollow(props: { cx?: number; cy?: number; fill?: string }) {
+export function Hollow(props: { cx?: number; cy?: number; fill?: string }) {
   const { cx, cy, fill } = props;
   if (cx == null || cy == null) return <g />;
   return <circle cx={cx} cy={cy} r={4} fill="var(--surface)" stroke={fill} strokeWidth={1.5} opacity={0.55} />;
@@ -557,14 +558,16 @@ function ByDiagnosis({ data }: { data: DashboardData }) {
 
 // ---------- the tab ----------
 
-export function DiagnosisTabV2({ data, grain, setGrain, prev, prevLabel, more }: {
+export function DiagnosisTabV2({ data, grain, setGrain, prev, prevLabel, more, onFlags }: {
   data: DashboardData; grain: Grain; setGrain: (g: Grain) => void; prev: DashboardData | null; prevLabel: string | null;
   /** B5 "More on diagnosis": the existing sections, each a collapsible. */
   more: { id: string; title: string; node: ReactNode }[];
+  /** D2b: opens Annotation › Flagged by doctors filtered to diagnosis. */ onFlags?: () => void;
 }) {
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
       <Headline data={data} prev={prev} prevLabel={prevLabel} />
+      <FlagRow kind="ddx" n={data.doctorFlags?.ddx ?? 0} onOpen={onFlags} />
       <OverTime data={data} grain={grain} setGrain={setGrain} />
       <RunsCard data={data} />
       <ByDiagnosis data={data} />

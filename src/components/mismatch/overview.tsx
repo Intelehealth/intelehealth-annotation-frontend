@@ -326,9 +326,9 @@ export function OverviewTab({ data, prev, prevLabel, onTab, annotationOpen, popu
             pill={<DeltaPill d={top5 !== null && top5Was !== null ? top5 - top5Was : null} unit="pts" better="up" />}>
             <Spark kind="pct" label="In AI top 5" fmtV={(v) => `${v.toFixed(1)}%`} rows={byDay.map((d) => ({ date: d.name, n: d.scored, v: rate(d.top5, d.scored) }))} />
           </Tile>
-          <Tile title="Medicine kept" number={kept === null ? '—' : kept.toFixed(1)} unit={kept === null ? undefined : '%'} onOpen={() => onTab('treatment')}
+          <Tile title="AI medicine kept" number={kept === null ? '—' : kept.toFixed(1)} unit={kept === null ? undefined : '%'} onOpen={() => onTab('treatment')}
             pill={<Pill tone="none">Not compared</Pill>}>
-            <Spark kind="pct" label="Medicine kept" fmtV={(v) => `${v.toFixed(1)}%`} rows={byDay.map((d) => ({ date: d.name, n: d.ttxGenerated, v: rate(d.casesUnchanged, d.ttxGenerated) }))} />
+            <Spark kind="pct" label="AI medicine kept" fmtV={(v) => `${v.toFixed(1)}%`} rows={byDay.map((d) => ({ date: d.name, n: d.ttxGenerated, v: rate(d.casesUnchanged, d.ttxGenerated) }))} />
           </Tile>
           <Tile title="Turnaround" number={tatN} unit={tatU || undefined} onOpen={() => onTab('tat')}
             pill={<DeltaPill d={tat !== null && tatWas !== null ? tat - tatWas : null} unit="min" better="down" />}>
