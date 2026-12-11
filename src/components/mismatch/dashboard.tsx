@@ -635,7 +635,8 @@ function AnnotationTab({ data, prev, prevLabel, flagKind = null, setFlagKind, qu
         <DoctorFlags data={data} visitHref={visitHref} kind={flagKind} setKind={setFlagKind} />
         <ClinicalFlags data={data} prev={prev} />
       </div>
-      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+      {/* The annotator table needs the full width (verdict column); Mismatch type sits above it. */}
+      <div className="grid items-start gap-4">
         <Section title="Mismatch type" description="All visits · follow-ups included">
           <RankedList items={[
             { name: 'Treatment only', count: s.mismatch.ttx },
