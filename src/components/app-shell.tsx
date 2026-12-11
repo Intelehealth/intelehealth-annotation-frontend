@@ -3,6 +3,8 @@
 import { Sidebar } from '@/components/sidebar';
 import { MobileNav } from '@/components/mobile-nav';
 import { Brand } from '@/components/brand';
+import { Suspense } from 'react';
+import { NavTracker } from '@/components/nav-tracker';
 
 /**
  * Responsive authenticated app shell used by the dashboard and
@@ -32,6 +34,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </header>
 
         <main className="flex-1 overflow-auto">{children}</main>
+        <Suspense fallback={null}><NavTracker /></Suspense>
       </div>
     </div>
   );

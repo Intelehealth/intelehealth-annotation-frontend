@@ -80,15 +80,24 @@ export function MismatchDashboard({ workspaceId, programme = '', canExport = fal
   workspaceId: string; programme?: string; /** ACL1: admins and reviewers only. */ canExport?: boolean;
   /** v2 A1: title, programme switch and the mismatches link, in the dashboard's header row. */ header?: ReactNode;
 }) {
-  const [period, setPeriod] = useState(DEFAULT_PERIOD);
-  const [custom, setCustom] = useState<{ from?: string; to?: string }>({});
-  const [population, setPopulation] = useState('');
-  const [grain, setGrain] = useState<Grain>('day');
+  // Back from a visit: the dashboard comes back as it was (period, patients, switches, trend, tab), per
+  // programme and browser tab. A URL-state design (UI-UX) can take precedence later.
+  const stateKey = `aidash:${workspaceId}`;
+  const [saved] = useState<Partial<{ period: string; custom: { from?: string; to?: string }; population: string; grain: Grain; followUps: 'exclude' | 'include'; dxMatch: 'clicked' | 'assisted'; tab: TabKey }>>(() => {
+    try { return JSON.parse(sessionStorage.getItem(stateKey) ?? '{}'); } catch { return {}; }
+  });
+  const [period, setPeriod] = useState(saved.period ?? DEFAULT_PERIOD);
+  const [custom, setCustom] = useState<{ from?: string; to?: string }>(saved.custom ?? {});
+  const [population, setPopulation] = useState(saved.population ?? '');
+  const [grain, setGrain] = useState<Grain>(saved.grain ?? 'day');
   // T3: follow-up visits are left out of the AI metrics by default; this switch puts them back.
-  const [followUps, setFollowUps] = useState<'exclude' | 'include'>('exclude');
+  const [followUps, setFollowUps] = useState<'exclude' | 'include'>(saved.followUps ?? 'exclude');
   // Default: only AI diagnoses the doctor clicked; 'assisted' adds AI suggestions the doctor wrote as their own.
-  const [dxMatch, setDxMatch] = useState<'clicked' | 'assisted'>('clicked');
-  const [tab, setTab] = useState<TabKey>('overview');
+  const [dxMatch, setDxMatch] = useState<'clicked' | 'assisted'>(saved.dxMatch ?? 'clicked');
+  const [tab, setTab] = useState<TabKey>(saved.tab ?? 'overview');
+  useEffect(() => {
+    try { sessionStorage.setItem(stateKey, JSON.stringify({ period, custom, population, grain, followUps, dxMatch, tab })); } catch { /* storage unavailable */ }
+  }, [stateKey, period, custom, population, grain, followUps, dxMatch, tab]);
   // D2 / D2b: the purple flag rows open Annotation › Flagged by doctors filtered to that kind.
   const [flagKind, setFlagKind] = useState<'ddx' | 'ttx' | null>(null);
   const [data, setData] = useState<DashboardData | null>(null);

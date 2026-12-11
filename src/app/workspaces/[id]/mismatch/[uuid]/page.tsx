@@ -15,6 +15,7 @@ import { buildPanels, defaultRun, runsToShow, type Pick } from '@/lib/ai-dx-runs
 import { noteSections } from '@/lib/note-sections';
 import { Card, NoteBlock, Pill } from '@/components/mismatch/visit-layout';
 import Link from 'next/link';
+import { backTarget, ORIGIN_KEY, PREV_KEY } from '@/lib/back-nav';
 import { friendlyError } from '@/components/mismatch/shared';
 import {
   DDX_REASONS, DDX_VERDICTS, doctorLabel, EQUIV_REASON_LABEL, EQUIV_REASONS, mismatchAPI, parseView, RULE_LABEL, SOURCE_LABEL, TTX_REASONS, TTX_VERDICTS,
@@ -42,6 +43,16 @@ export default function MismatchVisitPage() {
   const [saved, setSaved] = useState(false);
   // The queue view this visit was opened from (?view=); "Save & next" stays inside it (ticket V3).
   const viewQs = useSearchParams().get('view') ?? 'tab=todo';
+  // In-app back = the page this visit was opened from (filters, drill, tab, scroll), like the browser back.
+  // (The link renders only after the visit loads, on the client, so reading storage at init is safe.)
+  const [origin] = useState<string | null>(() => { try { return typeof window === 'undefined' ? null : sessionStorage.getItem(ORIGIN_KEY); } catch { return null; } });
+  const backHref = backTarget(id, origin, useSearchParams().get('view'));
+  const goBack = (e: React.MouseEvent) => {
+    let prev: string | null = null;
+    try { prev = sessionStorage.getItem(PREV_KEY); } catch { /* storage unavailable */ }
+    // The previous history entry is that page: step back (the browser keeps its state).
+    if (prev === backHref) { e.preventDefault(); router.back(); }
+  };
   const [pos, setPos] = useState<{ uuid: string; index: number; total: number; nextSummary?: { encounterAt: string | null; complaint: string } | null } | null>(null);
   // The "I" key opens the image lightbox (V5).
   const [openImages, setOpenImages] = useState(0);
@@ -238,7 +249,7 @@ export default function MismatchVisitPage() {
         <section aria-label="AI vs doctor" data-pane="ai" className={cn('flex min-h-0 flex-col rounded-lg border border-[#d9dee5] bg-white', paneTab !== 'ai' && 'hidden lg:flex')}>
           <form className="flex min-h-0 flex-1 flex-col" onSubmit={(e) => { e.preventDefault(); if (!missing.length) save(true); }}>
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-[#d9dee5] px-6 py-2.5 text-xs text-[#59616c]">
-              <Link href={`/workspaces/${id}/mismatch`} className="text-[13px] hover:text-[#111418]">← {SOURCE_LABEL[v.source] ?? v.source} mismatches</Link>
+              <Link href={backHref} onClick={goBack} className="text-[13px] hover:text-[#111418]">← {backHref.startsWith('/ai-dashboard') ? 'AI Dashboard' : backHref.includes('/mismatch/notes') ? 'Notes' : `${SOURCE_LABEL[v.source] ?? v.source} mismatches`}</Link>
               <TypeBadge type={v.mismatchType} />
               {ownDx.length > 0 && !a.ddxMismatch && <Pill>doctor added {ownDx.length} Dx</Pill>}
               {a.followUpOnly && <Pill>Follow-up visit</Pill>}
