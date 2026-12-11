@@ -9,18 +9,18 @@ import { Empty, Section } from '@/components/dashboard/kpi';
 import { pct } from '@/components/dashboard/format';
 import { friendlyError } from '@/components/mismatch/shared';
 import {
-  doctorLabel, EQUIV_REASON_LABEL, mismatchAPI, PLAN_TYPE_LABEL, RULE_LABEL, type ChangeType, type DashboardData, type DxAgg, type TatRow,
+  doctorLabel, EQUIV_REASON_LABEL, mismatchAPI, PLAN_TYPE_LABEL, RULE_LABEL, type ChangeType, type DashboardData, type TatRow,
 } from '@/lib/api/mismatch';
 import { cn } from '@/lib/utils';
 import { diagnosisPatternParts, DoctorProgress } from './insights';
 import { Card, DiagnosisTabV2, Seg } from './diagnosis-v2';
 import { TreatmentTabV5 } from './treatment-v5';
+import { DoctorsTabV5 } from './doctors-v5';
 import { exportDashboardExcel } from './export-excel';
 import { OverviewTab } from './overview';
 import { PaedTable } from './paed-table';
 import { CasePatternsSection } from './case-patterns';
 import { earlierRanges, presetRange } from '@/lib/period-range';
-import { MIN_DOCTOR_N } from '@/lib/dashboard-tables';
 import { adviceEnglish, displayName } from '@/lib/format-display';
 import { CHANGE_LABEL, LABEL } from '@/lib/dashboard-labels';
 import { bucketRows, type Grain } from '@/lib/trend-grain';
@@ -243,7 +243,7 @@ export function MismatchDashboard({ workspaceId, programme = '', canExport = fal
           {tab === 'overview' && <OverviewTab data={data} population={population} prev={prevData} prevLabel={prevLabel} annotationOpen={!viewer} onTab={(t) => setTab(t)} />}
           {tab === 'diagnosis' && <DiagnosisTab data={data} grain={grain} setGrain={setGrain} prev={prevData} prevLabel={prevLabel} onFlags={viewer ? undefined : () => { setFlagKind('ddx'); setTab('annotation'); }} />}
           {tab === 'treatment' && <TreatmentTab data={data} grain={grain} setGrain={setGrain} prev={prevData} prevLabel={prevLabel} onFlags={viewer ? undefined : () => { setFlagKind('ttx'); setTab('annotation'); }} />}
-          {tab === 'doctors' && <DoctorsTab data={data} />}
+          {tab === 'doctors' && <DoctorsTab data={data} onFlags={viewer ? undefined : () => { setFlagKind(null); setTab('annotation'); }} />}
           {tab === 'tat' && <TatTab data={data} />}
           {tab === 'orders' && <OrdersTab data={data} />}
           {tab === 'annotation' && !viewer && <AnnotationTab data={data} prev={prevData} flagKind={flagKind} setFlagKind={setFlagKind} queueHref={queueHref} visitHref={data.member ? (uuid) => `/workspaces/${workspaceId}/mismatch/${uuid}` : undefined} />}
@@ -403,36 +403,6 @@ function RankedList({ items, empty = 'None in this period.', wrap, render, drill
 
 // Sums daily rows into weeks (Monday) or months (shared with the Excel export).
 const bucket = bucketRows;
-
-const DxHead = ({ first }: { first: string }) => {
-  const written = useWrittenView();
-  return (
-  <tr>
-    <th className={th}>{first}</th><th className={thR}>Visits</th><th className={thR}>Scored</th>
-    <th className={thR}>Top 5</th><th className={thR}>Top 3</th><th className={thR}>Top 1</th><th className={thR}>Not in AI top 5</th><th className={thR}>Added non-AI Dx</th>
-    {!written && <th className={thR} title="Separate metric, not part of the strict picks">Equivalent, not picked</th>}
-  </tr>
-  );
-};
-/** #20/#29 each cell opens its visits: `at` = the row's dimensions, `what` = the row's name in the label. */
-type At = Omit<DrillSpec, 'm'>;
-const D = ({ m, at, what, label, children }: { m: string; at: At; what: string; label: string; children: ReactNode }) =>
-  <Drill spec={{ m, ...at }} label={`${what} · ${label}`}>{children}</Drill>;
-const DxCells = ({ r, at, what }: { r: DxAgg; at: At; what: string }) => {
-  const written = useWrittenView();
-  return (
-    <>
-      <td className={tdR}><D at={at} what={what} m="visits" label="visits">{fmt(r.visits)}</D></td>
-      <td className={tdR}><D at={at} what={what} m="dx_scored" label="scored">{fmt(r.scored)}</D></td>
-      <td className={tdR}><D at={at} what={what} m="top5" label="top 5">{pctOf(r.top5, r.scored)}</D></td>
-      <td className={tdR}><D at={at} what={what} m="top3" label="top 3">{pctOf(r.top3, r.scored)}</D></td>
-      <td className={tdR}><D at={at} what={what} m="top1" label="top 1">{pctOf(r.top1, r.scored)}</D></td>
-      <td className={tdR}>{r.scored - r.top5 ? <D at={at} what={what} m="not_top5" label="not in the AI top 5">{`${fmt(r.scored - r.top5)} (${pctOf(r.scored - r.top5, r.scored)})`}</D> : '—'}</td>
-      <td className={tdR}>{r.addedNonAi ? <D at={at} what={what} m="dx_added" label="added a non-AI Dx">{`${fmt(r.addedNonAi)} (${pctOf(r.addedNonAi, r.scored)})`}</D> : '—'}</td>
-      {!written && <td className={tdR}>{r.equivalent ? <D at={at} what={what} m="dx_equiv" label="equivalent, not picked">{`${fmt(r.equivalent)} (${pctOf(r.equivalent, r.scored)})`}</D> : '—'}</td>}
-    </>
-  );
-};
 
 const byName = (r: { name: string }) => r.name;
 
@@ -636,75 +606,9 @@ function MedShareBar({ name, unchanged, changed, notPicked, suggested }: { name:
   );
 }
 
-// ---------- Doctors ----------
-function DoctorsTab({ data }: { data: DashboardData }) {
-  // D6: one table per consulting doctor (pseudo id only). Rates on fewer than 5 visits show as a dash.
-  const rows = data.ai.byDoctor;
-  const misBy = new Map((data.doctors ?? []).map((d) => [d.doctor, d]));
-  const tatBy = (doc: string, kind: 'new' | 'follow_up') => data.tat?.byDoctorKind?.find((r) => r.doctor === doc && r.kind === kind);
-  const tatCell = (r?: TatRow) => (r && r.consultMedian !== null && r.visits >= MIN_DOCTOR_N ? <>{fmtMin(r.consultMedian)}<span className="ml-1 text-[11px] text-slate-500">p90 {fmtMin(r.consultP90)}</span></> : '—');
-  // Dashboard v2 C-2: "Top 5 / 3 / 1 by doctor and day" lives here, as a by-day breakdown under each doctor row.
-  const [openDoc, setOpenDoc] = useState<string | null>(null);
-  return (
-    <Section title="By doctor" description={`Pseudo id · ${aiBase(data)} · TAT and reviews: all visits`}>
-      <Table empty={!rows.length} head={(
-        <tr>
-          <th className={th}>Doctor</th><th className={thR}>Scored</th><th className={thR}>Top 5</th><th className={thR}>Top 3</th><th className={thR}>Top 1</th>
-          <th className={thR}>TTx cases</th><th className={thR}>Unchanged</th><th className={thR}>Changed</th><th className={thR}>Not used</th><th className={thR}>Added meds</th>
-          <th className={thR}>Mismatches</th><th className={thR}>Reviewed</th><th className={thR}>In note · new</th><th className={thR}>In note · follow-up</th>
-        </tr>
-      )}>
-        {rows.map((r) => {
-          const x = misBy.get(r.name);
-          // UI-UX 8 Dec: every number on this tab opens its visits (backend drill gate walks them).
-          const at = { doctor: r.name };
-          const what = doctorLabel(r.name);
-          const dr = (m: string, label: string, v: ReactNode, extra?: Partial<DrillSpec>) => <D at={{ ...at, ...extra }} what={what} m={m} label={label}>{v}</D>;
-          const rated = (m: string, label: string, n: number, d: number) => (d >= MIN_DOCTOR_N ? dr(m, label, pctOf(n, d)) : '—');
-          return (
-            <Fragment key={r.name}>
-            <tr>
-              <td className={cn(td, 'whitespace-nowrap font-medium')}>
-                <button type="button" aria-expanded={openDoc === r.name} onClick={() => setOpenDoc(openDoc === r.name ? null : r.name)}
-                  className="inline-flex min-h-[28px] items-center gap-1 text-left" aria-label={`${doctorLabel(r.name)}: by day`}>
-                  <ChevronDown className={cn('h-3.5 w-3.5 shrink-0 text-muted-foreground transition-transform motion-reduce:transition-none', openDoc === r.name && 'rotate-180')} />{doctorLabel(r.name)}
-                </button>
-              </td>
-              <td className={tdR}>{dr('dx_scored', 'scored', fmt(r.scored))}</td>
-              <td className={tdR}>{rated('top5', 'top 5', r.top5, r.scored)}</td>
-              <td className={tdR}>{rated('top3', 'top 3', r.top3, r.scored)}</td>
-              <td className={tdR}>{rated('top1', 'top 1', r.top1, r.scored)}</td>
-              <td className={tdR}>{dr('ttx_generated', 'TTx cases', fmt(r.ttxGenerated))}</td>
-              <td className={tdR}>{rated('ttx_unchanged', 'AI medicine unchanged', r.casesUnchanged, r.ttxGenerated)}</td>
-              <td className={tdR}>{rated('ttx_changed', 'AI medicine changed', r.casesChanged, r.ttxGenerated)}</td>
-              {/* #36 same base as Unchanged / Changed: the row's TTx cases */}
-              <td className={tdR}>{r.casesNotPicked !== undefined ? rated('ttx_not_used', 'AI medicine not used', r.casesNotPicked, r.ttxGenerated) : '—'}</td>
-              <td className={tdR}>{r.casesAdded !== undefined ? rated('ttx_added', 'medicine added', r.casesAdded, r.ttxGenerated) : '—'}</td>
-              <td className={tdR}>{x ? dr('mismatch', 'mismatches', fmt(x.mismatches), { k: 'any' }) : '—'}</td>
-              <td className={tdR}>{x ? dr('annotated', 'reviewed', fmt(x.annotated)) : '—'}</td>
-              <td className={tdR}>{tatCell(tatBy(r.name, 'new'))}</td>
-              <td className={tdR}>{tatCell(tatBy(r.name, 'follow_up'))}</td>
-            </tr>
-            {openDoc === r.name && (
-              <tr>
-                <td colSpan={14} className="bg-raised px-3 py-2">
-                  <table className="w-full text-sm">
-                    <thead className="text-left text-xs text-slate-500"><DxHead first="Date" /></thead>
-                    <tbody className="divide-y">
-                      {data.ai.byDoctorDay.filter((d) => d.doctor === r.name).map((d) => (
-                        <tr key={d.name}><td className={cn(td, 'whitespace-nowrap')}>{d.date}</td><DxCells r={d} at={{ doctor: d.doctor, day: d.date }} what={`${d.date} · ${doctorLabel(d.doctor)}`} /></tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </td>
-              </tr>
-            )}
-            </Fragment>
-          );
-        })}
-      </Table>
-    </Section>
-  );
+// ---------- Doctors (v5, UI-UX SPEC-dashboard.md D3) ----------
+function DoctorsTab({ data, onFlags }: { data: DashboardData; onFlags?: () => void }) {
+  return <DoctorsTabV5 data={data} onFlags={onFlags} />;
 }
 
 // ---------- Turnaround time ----------
