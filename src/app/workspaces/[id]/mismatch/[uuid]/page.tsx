@@ -10,6 +10,7 @@ import { missingForDone, NO_REASON_VERDICTS, offeredSections } from '@/lib/revie
 import { dxQuestion, dxSentence, INSUFFICIENT, txQuestion, txSentence } from '@/lib/visit-v2-logic';
 import { Bold, Chips, KeysHelp, SecH, Summary, TreatmentDiff, VerdictGroup, VitalsCard } from '@/components/mismatch/visit-v2';
 import { AiDxRuns } from '@/components/mismatch/ai-dx-runs';
+import { DoctorNote } from '@/components/mismatch/doctor-note';
 import { buildPanels, defaultRun, runsToShow, type Pick } from '@/lib/ai-dx-runs';
 import { noteSections } from '@/lib/note-sections';
 import { Card, NoteBlock, Pill } from '@/components/mismatch/visit-layout';
@@ -229,6 +230,7 @@ export default function MismatchVisitPage() {
             <NoteBlock heading="Physical examination" text={note.physicalExamination} cut={cutOf('physicalExamination')} />
             <NoteBlock heading="Medical history" text={note.patientMedicalHistory} cut={cutOf('patientMedicalHistory')} />
             <NoteBlock heading="Family history" text={note.familyHistory} cut={cutOf('familyHistory')} />
+            {panels.length < 2 && <DoctorNote text={v.doctorNote} className="mt-3" />}
           </Card>
         </section>
 
@@ -269,7 +271,7 @@ export default function MismatchVisitPage() {
 
               {/* One "AI diagnosis runs" section (runs, AI ↔ doctor per run) + the diagnosis verdict */}
               <section aria-label="Diagnosis" className="mb-8">
-                <AiDxRuns key={v.uuid} panels={panels} initialRun={defaultRun(panels)} doctor={doctorCell} typed={doctorOnly}
+                <AiDxRuns key={v.uuid} panels={panels} note={v.doctorNote} initialRun={defaultRun(panels)} doctor={doctorCell} typed={doctorOnly}
                   eqDoctor={eq ? { name: displayName(eq.doctorName), sub: 'typed by the doctor', rule: RULE_LABEL[eq.rule] ?? eq.rule } : null}
                   why={(r) => <Why r={r} />} />
                 {rankLost.length > 0 && <p className="mt-2 text-[13px] text-[#3d4450]"><b className="font-semibold text-[#111418]">AI, rank lost:</b> {rankLost.map((d) => displayName(d)).join(', ')}</p>}
