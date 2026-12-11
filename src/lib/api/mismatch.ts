@@ -254,6 +254,8 @@ export interface DashboardData {
     mismatch: Record<MismatchType, number>;
     /** Mismatches in the workspace queue (follow-up-only visits are not in it); discussed = annotated + discussed with clinical team. */
     review: Record<ReviewStatus, number> & { discussed?: number; redFlag?: number };
+    /** Annotation v5: mismatch type over the workspace queue (same base as review). */
+    queueMismatch?: { ddx: number; ttx: number; both: number };
     rankHist: number[];
   };
   trend: { date: string; visits: number; ddxVisits: number; top1: number; top5: number; ttxVisits: number; ttxUsed: number; mismatches: number }[];

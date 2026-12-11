@@ -64,7 +64,7 @@ export function AnnotationGlance({ data, prev, prevLabel }: { data: DashboardDat
           caption={<><Drill spec={{ m: 'in_review' }} label="In review">{fmt(r.in_progress)}</Drill> in review · <Drill spec={{ m: 'annotated' }} label="Annotated">{fmt(r.done)}</Drill> annotated</>} />
         <Tile title="Annotated" number={queued ? <><Drill spec={{ m: 'annotated' }} label="Annotated" className="no-underline">{f1(pc(r.done, queued))}</Drill><small className="ml-1 text-base font-medium text-muted-foreground">%</small></> : '—'}
           visual={<div aria-hidden className="h-2 w-full overflow-hidden rounded-full bg-rule"><div className="h-full rounded-full bg-[var(--chart-1)]" style={{ width: `${pc(r.done, queued)}%` }} /></div>}
-          caption={<><Drill spec={{ m: 'annotated' }} label="Annotated">{fmt(r.done)}</Drill> of <Drill spec={{ m: 'mismatch', k: 'any' }} label="Mismatches">{fmt(queued)}</Drill> · discussed {r.done ? <Drill spec={{ m: 'discussed' }} label="Discussed with clinical team">{fmt(r.discussed ?? 0)}</Drill> : '—'}</>} />
+          caption={<><Drill spec={{ m: 'annotated' }} label="Annotated">{fmt(r.done)}</Drill> of <Drill spec={{ m: 'queued', k: 'any' }} label="Mismatch queue">{fmt(queued)}</Drill> · discussed {r.done ? <Drill spec={{ m: 'discussed' }} label="Discussed with clinical team">{fmt(r.discussed ?? 0)}</Drill> : '—'}</>} />
         <Tile title="Flagged by doctors" numberClass="text-[var(--flag-ink)]"
           number={f?.visits ? <Drill spec={{ m: 'doctor_flag', k: 'any' }} label="Flagged by doctors" className="no-underline">{fmt(f.visits)}</Drill> : 0}
           pill={<Was was={prev?.doctorFlags ? prev.doctorFlags.visits : null} />}

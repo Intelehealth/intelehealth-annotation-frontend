@@ -634,12 +634,12 @@ function AnnotationTab({ data, prev, prevLabel, flagKind = null, setFlagKind, qu
       </div>
       {/* The annotator table needs the full width (verdict column); Mismatch type sits above it. */}
       <div className="grid items-start gap-4">
-        <Section title="Mismatch type" description="All visits · follow-ups included">
+        <Section title="Mismatch type" description="mismatch queue · follow-ups not included">
           <RankedList items={[
-            { name: 'Treatment only', count: s.mismatch.ttx },
-            { name: 'Diagnosis only', count: s.mismatch.ddx },
-            { name: 'Diagnosis and treatment', count: s.mismatch.both },
-          ]} drill={(name) => ({ spec: { m: 'mismatch', k: MISMATCH_KEY[name] }, label: `Mismatch type: ${name}` })} />
+            { name: 'Treatment only', count: s.queueMismatch?.ttx ?? 0 },
+            { name: 'Diagnosis only', count: s.queueMismatch?.ddx ?? 0 },
+            { name: 'Diagnosis and treatment', count: s.queueMismatch?.both ?? 0 },
+          ]} drill={(name) => ({ spec: { m: 'queued', k: MISMATCH_KEY[name] }, label: `Mismatch queue: ${name}` })} />
         </Section>
         <DoctorProgress p={data.progress} part="table" personHref={queueHref ? (id) => queueHref({ reviewer: id, range: 'all', from: '', to: '' }) : undefined} />
       </div>
