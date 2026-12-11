@@ -171,7 +171,7 @@ function OverTime({ data, grain, setGrain }: { data: DashboardData; grain: Grain
 
 const TOP = 10;
 
-function BarList({ title, unit, items, render }: { title: string; unit: string; items: { name: string; count: number }[]; render: (name: string) => ReactNode }) {
+function BarList({ title, unit, items, render, m }: { title: string; unit: string; items: { name: string; count: number }[]; render: (name: string) => ReactNode; /** by-name drill metric */ m: string }) {
   const [all, setAll] = useState(false);
   const shown = all ? items : items.slice(0, TOP);
   const max = Math.max(1, ...items.map((i) => i.count));
@@ -187,7 +187,7 @@ function BarList({ title, unit, items, render }: { title: string; unit: string; 
                   <span aria-hidden className="absolute inset-y-0 left-0 rounded-sm bg-data-soft" style={{ width: `${pc(i.count, max)}%` }} />
                   <span className="relative min-w-0 break-words">{render(i.name)}</span>
                 </span>
-                <span className="text-right tabular-nums">{fmt(i.count)}</span>
+                <span className="text-right tabular-nums"><Drill spec={{ m, k: i.name }} label={`${title} · ${i.name}`}>{fmt(i.count)}</Drill></span>
               </li>
             ))}
           </ul>
@@ -216,10 +216,10 @@ export function OrdersTabV5({ data, grain, setGrain, prev, prevLabel }: { data: 
       <Glance data={data} prev={prev} prevLabel={prevLabel} />
       <OverTime data={data} grain={grain} setGrain={setGrain} />
       <div className={cn('grid grid-cols-2 items-start gap-4 @max-[960px]:grid-cols-[minmax(0,1fr)]')}>
-        <BarList title="Most ordered investigations" unit="times ordered" items={o.investigations} render={orderName} />
-        <BarList title="Referred to" unit="referrals" items={o.referrals} render={referral} />
+        <BarList title="Most ordered investigations" unit="times ordered" items={o.investigations} render={orderName} m="inv_name" />
+        <BarList title="Referred to" unit="referrals" items={o.referrals} render={referral} m="ref_name" />
       </div>
-      <BarList title="Most common advice" unit="times given" items={o.advice} render={(n) => orderName(adviceEnglish(n))} />
+      <BarList title="Most common advice" unit="times given" items={o.advice} render={(n) => orderName(adviceEnglish(n))} m="adv_name" />
     </div>
   );
 }
