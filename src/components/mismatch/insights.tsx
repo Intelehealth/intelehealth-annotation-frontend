@@ -79,8 +79,10 @@ export function ConsultingDoctors({ rows }: { rows: DoctorStat[] }) {
 const P = ({ id, m, what, children }: { id?: string; m: string; what: string; children: React.ReactNode }) =>
   id ? <Drill spec={{ m, k: id }} label={what}>{children}</Drill> : <>{children}</>;
 
-export function DoctorProgress({ p, personHref }: {
+export function DoctorProgress({ p, personHref, part = 'both' }: {
   p: DashboardData['progress'];
+  /** Annotation v5: the by-day chart has its own card, so the breakdown shows the table only. */
+  part?: 'both' | 'table';
   /** #23: members open the visits a person saved a review on (drafts included). */
   personHref?: (reviewerId: string) => string;
 }) {
@@ -92,7 +94,7 @@ export function DoctorProgress({ p, personHref }: {
       description={`${p.total.toLocaleString()} annotations · ${p.openInRange.toLocaleString()} open`}
     >
       {p.reviewers.length === 0 ? <Empty>No annotations made in this range yet.</Empty> : (
-        <div className="grid gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+        <div className={cn('grid gap-4', part === 'both' && 'lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]')}>
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead className="bg-muted/40 text-left text-xs text-muted-foreground">
@@ -130,7 +132,7 @@ export function DoctorProgress({ p, personHref }: {
               </tbody>
             </table>
           </div>
-          <div className="h-56 px-2 py-3">
+          {part === 'both' && <div className="h-56 px-2 py-3">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={p.daily.map((d) => ({ ...d, date: String(d.date).slice(5) }))} margin={{ top: 5, right: 8, left: -20, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--grid)" />
@@ -142,7 +144,7 @@ export function DoctorProgress({ p, personHref }: {
                 {people.map((n, i) => <Bar key={n} dataKey={n} stackId="a" fill={PERSON_COLORS[i % PERSON_COLORS.length]} />)}
               </BarChart>
             </ResponsiveContainer>
-          </div>
+          </div>}
         </div>
       )}
     </Section>
